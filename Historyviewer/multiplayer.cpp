@@ -239,6 +239,7 @@ void drawPlayers(
             look.roll = player.shown.roll;
             look.steering = player.shown.steer;
             look.rolled = player.wheelTurn;
+            look.paint = player.colour;
             car::draw(look, cameraX, cameraY, cameraZ, wireframe);
         } else {
             drawMarker(

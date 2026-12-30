@@ -32,7 +32,7 @@ This is the to-do list for Historyviewer. Branch names below are from the histor
 | HP3 | Chat | Done 2026-12-31 (branch multiplayer) |
 | HP4 | World clock and lighting | Not started |
 | HP5 | Map and minimap | Not started |
-| HP6 | Settings menu with tabs | Waits for the choice of tabs |
+| HP6 | Settings menu with tabs | Done 2026-12-31 (branch multiplayer) |
 | HP7 | Handbrake, later headlights | Handbrake done 2026-12-31 (branch multiplayer) |
 | HP8 | Linux client that joins the same multiplayer | On hold until Samuli says |
 

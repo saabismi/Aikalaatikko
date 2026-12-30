@@ -269,7 +269,6 @@ bool orbitMode = false;
 bool settingsVisible = false;
 bool fullScreen = false;
 int screenMode = 0; // Full screen mode in use, not the one in the menu.
-int selectedSetting = 0;
 
 bool rightDragging = false;
 bool mouseCaptured = false;
@@ -1716,32 +1715,104 @@ void applyViewerSettings() {
     }
 }
 
+// The settings menu has tabs. A row is a number of settings.h, or one of the
+// car's values from settings::COUNT on.
+const int TAB_COUNT = 3;
+const char* const TAB_NAMES[TAB_COUNT] = {
+    "Graphics", "Distance and speed", "Car and saving"
+};
+int menuTab = 0;
+int menuRow = 0; // -1 is the row of the tabs.
+
+std::vector<int> tabRows(int tab) {
+    static const int graphics[] = {
+        settings::PRESET, settings::GROUND, settings::LIGHTING,
+        settings::FOG, settings::SKY, settings::PLANT_CARDS,
+        settings::PLANT_LOD, settings::PLANT_DENSITY, settings::TEXTURE_SIZE,
+        settings::TEXTURE_COMPRESSION, settings::TEXTURE_FILTER
+    };
+    static const int distances[] = {
+        settings::VIEW_DISTANCE, settings::LOAD_DISTANCE,
+        settings::UNLOAD_DISTANCE, settings::CACHE,
+        settings::BUILDING_DISTANCE, settings::ROAD_DISTANCE,
+        settings::DETAIL_DISTANCE, settings::PLANT_DISTANCE,
+        settings::TERRAIN_DETAIL, settings::FRAME_LIMIT,
+        settings::VERTICAL_SYNC, settings::LOADING, settings::FULL_SCREEN,
+        settings::RESOLUTION
+    };
+
+    if (tab == 0) {
+        return std::vector<int>(
+            graphics, graphics + sizeof(graphics) / sizeof(graphics[0])
+        );
+    }
+    if (tab == 1) {
+        return std::vector<int>(
+            distances, distances + sizeof(distances) / sizeof(distances[0])
+        );
+    }
+    std::vector<int> rows;
+    rows.push_back(settings::SAVE);
+    rows.push_back(settings::LOAD);
+    rows.push_back(settings::EXIT);
+    for (int i = 0; i < car::menuCount(); ++i)
+        rows.push_back(settings::COUNT + i);
+    return rows;
+}
+
+void selectTab(int tab) {
+    menuTab = (tab + TAB_COUNT) % TAB_COUNT;
+}
+
+// Move up or down, through the rows and the tabs above them.
+void moveSelection(int step) {
+    const int count = (int)tabRows(menuTab).size() + 1;
+    menuRow = (menuRow + 1 + step + count) % count - 1;
+}
+
 void changeSetting(int direction) {
-    if (selectedSetting == settings::EXIT) {
+    if (menuRow < 0) {
+        selectTab(menuTab + direction);
+        return;
+    }
+
+    const int setting = tabRows(menuTab)[menuRow];
+    if (setting >= settings::COUNT) {
+        car::menuChange(setting - settings::COUNT, direction);
+        return;
+    }
+
+    if (setting == settings::EXIT) {
         if (direction > 0)
             running = false;
         return;
     }
 
-    if (selectedSetting == settings::SAVE) {
-        if (direction > 0)
+    if (setting == settings::SAVE) {
+        if (direction > 0) {
             settings::save();
+            car::saveSettings();
+        }
         return;
     }
 
-    if (selectedSetting == settings::LOAD) {
-        if (direction > 0 && settings::load())
-            applyViewerSettings();
+    if (setting == settings::LOAD) {
+        if (direction > 0) {
+            car::reloadSettings();
+            if (settings::load())
+                applyViewerSettings();
+        }
         return;
     }
 
-    settings::change(selectedSetting, direction);
+    settings::change(setting, direction);
     applyViewerSettings();
 }
 
 void closeSettingsMenu() {
     settingsVisible = false;
-    selectedSetting = 0;
+    menuTab = 0;
+    menuRow = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -1923,34 +1994,60 @@ void drawOverlay() {
 }
 
 // Place of the settings menu. A low window shows only a part of the rows,
-// around the selected one.
+// around the selected one. The tabs are above the rows.
 struct MenuLayout {
     int left, top, width;
     int rowHeight;
     int firstRow, rowCount;
     int firstBaseline; // Text position of the first shown row.
+    int tabBaseline;
+    int tabLeft[TAB_COUNT + 1]; // Where each tab starts and the last ends.
 };
 
 MenuLayout menuLayout() {
+    const int total = (int)tabRows(menuTab).size();
+    // Every tab gets the same height, so that the panel does not jump.
+    const int longest = (int)std::max(
+        tabRows(0).size(), std::max(tabRows(1).size(), tabRows(2).size())
+    );
     MenuLayout menu;
     menu.width = 590;
     menu.rowHeight = 22;
-    menu.rowCount = std::max(1, std::min(
-        (int)settings::COUNT, (viewportHeight - 40 - 80) / menu.rowHeight
+    const int places = std::max(1, std::min(
+        std::min(longest, 16), (viewportHeight - 40 - 110) / menu.rowHeight
     ));
+    menu.rowCount = std::min(total, places);
     menu.firstRow = std::max(0, std::min(
-        settings::COUNT - menu.rowCount,
-        selectedSetting - menu.rowCount / 2
+        total - menu.rowCount, menuRow - menu.rowCount / 2
     ));
     menu.left = std::max(20, (viewportWidth - menu.width) / 2);
     menu.top = std::max(
-        20, (viewportHeight - 80 - menu.rowCount * menu.rowHeight) / 2
+        20, (viewportHeight - 110 - places * menu.rowHeight) / 2
     );
-    menu.firstBaseline = menu.top + 80;
+    menu.tabBaseline = menu.top + 80;
+    menu.firstBaseline = menu.top + 110;
+
+    menu.tabLeft[0] = menu.left + 20;
+    for (int i = 0; i < TAB_COUNT; ++i) {
+        menu.tabLeft[i + 1] = menu.tabLeft[i]
+            + ((int)std::strlen(TAB_NAMES[i]) + 2) * fontWidth + 8;
+    }
     return menu;
 }
 
-// Setting under a point of the window, or -1.
+// The tab under a point of the window, or -1.
+int tabAt(int x, int y) {
+    const MenuLayout menu = menuLayout();
+    if (y < menu.tabBaseline - 18 || y > menu.tabBaseline + 8)
+        return -1;
+    for (int i = 0; i < TAB_COUNT; ++i) {
+        if (x >= menu.tabLeft[i] && x < menu.tabLeft[i + 1])
+            return i;
+    }
+    return -1;
+}
+
+// The row of the tab under a point of the window, or -1.
 int settingAt(int x, int y) {
     const MenuLayout menu = menuLayout();
     const int offset = y - (menu.firstBaseline - 16);
@@ -1984,7 +2081,10 @@ void drawSettingsMenu() {
     const int left = menu.left;
     const int top = menu.top;
     const int width = menu.width;
-    const int bottom = top + 80 + menu.rowCount * menu.rowHeight;
+    const int places = std::max(1, std::min(
+        16, (viewportHeight - 40 - 110) / menu.rowHeight
+    ));
+    const int bottom = top + 110 + places * menu.rowHeight;
 
     glColor4f(0.16f, 0.16f, 0.16f, 0.85f);
     glBegin(GL_QUADS);
@@ -2007,15 +2107,37 @@ void drawSettingsMenu() {
     text(left + 24, top + 32, "Historyviewer settings");
     text(
         left + 24, top + 52,
-        "Up/Down select  Left/Right change  Enter use  Esc close"
+        "Up/Down select  Left/Right change or tab  Enter use  Esc close"
     );
 
+    // The tabs. The shown one is filled.
+    for (int i = 0; i < TAB_COUNT; ++i) {
+        if (i == menuTab) {
+            glColor4f(0.4f, 0.4f, 0.4f, 0.9f);
+            glBegin(GL_QUADS);
+            glVertex2i(menu.tabLeft[i], menu.tabBaseline - 18);
+            glVertex2i(menu.tabLeft[i], menu.tabBaseline + 8);
+            glVertex2i(menu.tabLeft[i + 1] - 4, menu.tabBaseline + 8);
+            glVertex2i(menu.tabLeft[i + 1] - 4, menu.tabBaseline - 18);
+            glEnd();
+        }
+        if (i == menuTab && menuRow < 0)
+            glColor3f(1.0f, 0.85f, 0.0f);
+        else
+            glColor3f(1.0f, 1.0f, 1.0f);
+        text(menu.tabLeft[i] + fontWidth, menu.tabBaseline, TAB_NAMES[i]);
+    }
+
+    const std::vector<int> rows = tabRows(menuTab);
     for (int row = 0; row < menu.rowCount; ++row) {
         const int i = menu.firstRow + row;
-        const std::string line =
-            settings::label(i) + std::string(": ") + settings::valueText(i);
+        const int setting = rows[i];
+        const std::string line = setting >= settings::COUNT
+            ? "Car: " + car::menuText(setting - settings::COUNT)
+            : settings::label(setting) + std::string(": ")
+                + settings::valueText(setting);
 
-        if (i == selectedSetting)
+        if (i == menuRow)
             glColor3f(1.0f, 0.85f, 0.0f);
         else
             glColor3f(1.0f, 1.0f, 1.0f);
@@ -2502,15 +2624,14 @@ LRESULT CALLBACK windowProc(
             const bool repeated = (lParam & (1L << 30)) != 0;
 
             if (wParam == VK_UP) {
-                selectedSetting =
-                    (selectedSetting + settings::COUNT - 1)
-                    % settings::COUNT;
+                moveSelection(-1);
             } else if (wParam == VK_DOWN) {
-                selectedSetting = (selectedSetting + 1) % settings::COUNT;
+                moveSelection(1);
             } else if (wParam == VK_LEFT) {
                 changeSetting(-1);
             } else if (wParam == VK_RIGHT) {
-                if (selectedSetting != settings::EXIT)
+                if (menuRow < 0
+                    || tabRows(menuTab)[menuRow] != settings::EXIT)
                     changeSetting(1);
             } else if (wParam == VK_RETURN && !repeated) {
                 changeSetting(1);
@@ -2582,11 +2703,17 @@ LRESULT CALLBACK windowProc(
     case WM_LBUTTONDOWN:
     case WM_RBUTTONDOWN:
         if (settingsVisible) {
-            int row = settingAt(
-                (short)LOWORD(lParam), (short)HIWORD(lParam)
-            );
+            const int x = (short)LOWORD(lParam);
+            const int y = (short)HIWORD(lParam);
+            const int tab = tabAt(x, y);
+            if (tab >= 0) {
+                selectTab(tab);
+                menuRow = -1;
+                return 0;
+            }
+            const int row = settingAt(x, y);
             if (row >= 0) {
-                selectedSetting = row;
+                menuRow = row;
                 changeSetting(message == WM_LBUTTONDOWN ? 1 : -1);
             }
             return 0;
@@ -2654,8 +2781,8 @@ LRESULT CALLBACK windowProc(
             (short)HIWORD(wParam) / 120.0;
 
         if (settingsVisible) {
-            selectedSetting = std::max(0, std::min(
-                settings::COUNT - 1, selectedSetting - (int)steps
+            menuRow = std::max(-1, std::min(
+                (int)tabRows(menuTab).size() - 1, menuRow - (int)steps
             ));
             return 0;
         }
@@ -3521,6 +3648,9 @@ int WINAPI WinMain(
     );
 
     car::loadSettings(common::programFolder() + "\\car.ini");
+    // In multiplayer the car has the colour of the name tag.
+    if (net::connected())
+        car::setPaint(multiplayer::colourValue(choice.colour));
 
     // Start the worker only after the indexes and textures are ready.
     InitializeCriticalSection(&loaderLock);

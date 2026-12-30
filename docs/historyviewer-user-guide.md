@@ -42,6 +42,7 @@ In the start window choose **Multiplayer**, write a name and the address of the 
 
 - The others are shown as cars when they drive and as diamonds when they fly, with their names above them.
 - A name can be up to 20 characters and only one player at a time can have it.
+- In multiplayer the paint of your car has the colour of your name tag. In singleplayer it has the car's own colour.
 - There are no collisions: you can drive through each other.
 - Everyone needs their own copy of the city data. Players see each other in the right places even if their data was converted separately.
 - If the connection is lost, the program goes on alone. Start it again to rejoin.
@@ -57,6 +58,8 @@ If C does nothing, the data folder has no car. [Adding the city data](#adding-th
 ### Changing how the car drives
 
 The program makes `car.ini` next to `Historyviewer.exe` the first time it starts. Open it in Notepad, change a number and save. The file is read every time you get in, so press C twice to try the change.
+
+The same values are in the settings, on the tab **Car and saving**. A change there is used at once. "Save settings to file" writes it to `car.ini`, and "Load settings from file" forgets changes that were not saved.
 
 | Name | Usual value | Meaning |
 |---|---|---|
@@ -89,7 +92,13 @@ If the steering is too quick at speed, lower `steer_half_speed_kmh`. If it is to
 
 ## Graphics settings
 
-Esc opens the settings. Up and Down select a row, Left and Right change it, and the mouse works too: left button for more, right button for less. You can keep moving with WASD, Q and E while the settings are open, to see what a change does. Rows marked "at the next start" change only when the program starts again.
+Esc opens the settings. They have three tabs:
+
+- **Graphics**: the preset and how things look.
+- **Distance and speed**: how far things are drawn and loaded, and the screen.
+- **Car and saving**: saving and loading, exit, and how the car drives.
+
+Click a tab, or move Up to the row of tabs and press Left or Right. Up and Down select a row, Left and Right change it, and the mouse works too: left button for more, right button for less. You can keep moving with WASD, Q and E while the settings are open, to see what a change does. Rows marked "at the next start" change only when the program starts again.
 
 | Setting | If the program is slow |
 |---|---|
@@ -117,6 +126,19 @@ The data is made from the tiles of wallroofer, roader and landcoverer, the same 
 `python convert_wallroofer_tiles.py C:\path\to\tapio-ota-viewer`
 
 The result goes to `Historyviewer\tapiola2000`, where the program finds it. To only add the car to data that was converted earlier, add `--car-only` to the command.
+
+### A different car
+
+The car comes from the Godot viewer. For another one, give the converter these, together with `--car-only` if the rest of the data is ready:
+
+| Option | Usual value | Meaning |
+|---|---|---|
+| `--car-model` | `models/VasaPB3_SF.glb` | The model, a path from the folder of tapio-ota-viewer |
+| `--car-wheel` | `Stål` | Part of the names of the four wheels |
+| `--car-paint` | `Kaross` | Part of the name of the paint material, which takes the colour of the player |
+| `--car-scale` | 0.54 | Size of the model |
+
+If no material has that name, the car keeps its own colours. A data folder made before this has to get its car again with `--car-only` to be painted.
 
 ## Name and logo
 

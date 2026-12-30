@@ -71,6 +71,8 @@ CAR_MODEL = "models/VasaPB3_SF.glb"
 CAR_FILE = "car/vasa.car"
 CAR_SCALE = 0.54
 CAR_WHEEL = "St\u00e5l"      # Part of the names of the wheels.
+CAR_PAINT = "Kaross"         # Part of the name of the paint material.
+PAINT_MARK = 254             # Alpha of painted corners; others have 255.
 CAR_DETAIL = 0.003           # Metres. Smaller shapes are simplified.
 CAR_WINDOW_COLOUR = (0.72, 0.76, 0.82)
 
@@ -627,7 +629,7 @@ def write_models(path, signature, tile, origin, parts, textures, is_road):
 # The car
 # ---------------------------------------------------------------------------
 
-def join_corners(parts, step):
+def join_corners(parts, step, paint=""):
     """Indexed vertices of a model. Points closer than step become one, and
     triangles that vanish or repeat are left out."""
     points = np.concatenate([p.positions for p in parts])
@@ -641,7 +643,9 @@ def join_corners(parts, step):
             colour = CAR_WINDOW_COLOUR
         end = start + len(part.positions)
         colours[start:end, :3] = np.round(np.clip(colour, 0, 1) * 255)
-        colours[start:end, 3] = 255
+        # The viewer may give marked corners a player's own colour.
+        painted = paint and paint.lower() in material.name.lower()
+        colours[start:end, 3] = PAINT_MARK if painted else 255
         start = end
 
     cells = np.round(points / step).astype("i8")
@@ -677,18 +681,19 @@ def join_corners(parts, step):
     return result, triangles.ravel()
 
 
-def write_car(model, output):
+def write_car(model, output, scale=CAR_SCALE, wheel_name=CAR_WHEEL,
+              paint=CAR_PAINT):
     """The car of the Godot viewer: a body and four wheels that can turn.
     The origin is on the ground in the middle of the rear axle, front at -z,
     as in drivable_car.gd."""
     parts = read_gltf(model)
     for part in parts:
-        part.positions *= (-CAR_SCALE, CAR_SCALE, -CAR_SCALE)
+        part.positions *= (-scale, scale, -scale)
         part.normals *= (-1, 1, -1)
 
     wheels = {}
     for part in parts:
-        if CAR_WHEEL in part.node:
+        if wheel_name in part.node:
             wheels.setdefault(part.node, []).append(part)
     if len(wheels) != 4:
         raise ConversionError(f"{model}: found {len(wheels)} wheels, expected 4")
@@ -707,14 +712,17 @@ def write_car(model, output):
     middle = (low + high) / 2
     placed.sort(key=lambda w: (w[0][2] > middle[2], w[0][0] > middle[0]))
 
-    body = [p for p in parts if CAR_WHEEL not in p.node]
+    body = [p for p in parts if wheel_name not in p.node]
+    if not any(paint.lower() in p.material.name.lower() for p in parts if paint):
+        print(f"Car: no material is called {paint}, so players cannot "
+              "colour it")
     groups = [(-shift, 0.0, body)] + placed
     data = [struct.pack("<4s2f", b"CAR1", high[2] - low[2], high[0] - low[0])]
     count = 0
     for centre, radius, group in groups:
         for part in group:
             part.positions -= centre
-        vertices, indices = join_corners(group, CAR_DETAIL)
+        vertices, indices = join_corners(group, CAR_DETAIL, paint)
         if len(vertices) > 65536:
             raise ConversionError(f"{model}: the model has too many points")
         at = centre + shift
@@ -811,9 +819,10 @@ class Converter:
         for name, path in self.landcoverer.manifest.get("species", {}).items():
             species[name] = (self.viewer / path[6:] if path.startswith("res://")
                              else self.landcoverer.folder / path)
-        car = self.viewer / CAR_MODEL
+        car = self.viewer / self.options.car_model
         if car.is_file():
-            write_car(car, self.output)
+            write_car(car, self.output, self.options.car_scale,
+                      self.options.car_wheel, self.options.car_paint)
         else:
             print(f"No car: {car} is missing")
         plants = Billboards(self.output, species, self.options.plant_size)
@@ -1174,11 +1183,26 @@ def main():
     parser.add_argument(
         "--car-only", action="store_true",
         help="only add the car to a data folder made earlier")
+    parser.add_argument(
+        "--car-model", default=CAR_MODEL, metavar="FILE",
+        help="the car, a .glb or .gltf file, from the viewer's folder "
+             f"(default {CAR_MODEL})")
+    parser.add_argument(
+        "--car-wheel", default=CAR_WHEEL, metavar="NAME",
+        help="part of the names of the four wheels (default %(default)s)")
+    parser.add_argument(
+        "--car-paint", default=CAR_PAINT, metavar="NAME",
+        help="part of the name of the paint material, which takes the colour "
+             "of the player (default %(default)s)")
+    parser.add_argument(
+        "--car-scale", type=float, default=CAR_SCALE, metavar="NUMBER",
+        help="size of the model (default %(default)s)")
     options = parser.parse_args()
 
     try:
         if options.car_only:
-            write_car(options.viewer / CAR_MODEL, options.output)
+            write_car(options.viewer / options.car_model, options.output,
+                      options.car_scale, options.car_wheel, options.car_paint)
             return
         Converter(options).run()
     except (ConversionError, OSError) as error:
