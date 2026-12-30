@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -44,6 +45,9 @@ enum {
 struct Setting {
     const char* section;
     const char* key;
+    const char* label; // In the settings menu.
+    double step;
+    const char* unit;
     const char* usual; // As text, so that the file gets it as it is here.
     double minimum;
     double maximum;
@@ -51,52 +55,54 @@ struct Setting {
 };
 
 const Setting SETTINGS[SETTING_COUNT] = {
-    {"Driving", "max_speed_kmh", "120", 1, 1000,
+    {"Driving", "max_speed_kmh", "Top speed", 5, " km/h", "120", 1, 1000,
         "Top speed, kilometres per hour"},
-    {"Driving", "max_reverse_kmh", "20", 1, 1000,
+    {"Driving", "max_reverse_kmh", "Top speed in reverse", 5, " km/h", "20", 1, 1000,
         "Top speed in reverse, kilometres per hour"},
-    {"Driving", "acceleration", "3.0", 0.1, 100,
+    {"Driving", "acceleration", "Acceleration", 0.5, " m/s2", "3.0", 0.1, 100,
         "From standstill, metres per second squared. It fades towards the "
         "top speed:\r\n; 3.0 gives 0-100 km/h in about 13 seconds"},
-    {"Driving", "braking", "8.0", 0.1, 100,
+    {"Driving", "braking", "Braking", 0.5, " m/s2", "8.0", 0.1, 100,
         "Metres per second squared"},
-    {"Driving", "coasting", "0.8", 0, 100,
+    {"Driving", "coasting", "Coasting", 0.1, " m/s2", "0.8", 0, 100,
         "Slowing down when no key is pressed, metres per second squared"},
-    {"Driving", "max_steer_degrees", "35", 1, 80,
+    {"Driving", "max_steer_degrees", "Largest steering angle", 1, " deg", "35", 1, 80,
         "Largest angle of the front wheels, the same at every speed"},
-    {"Driving", "steer_rate", "70", 1, 1000,
+    {"Driving", "steer_rate", "Steering speed", 5, " deg/s", "70", 1, 1000,
         "How fast the front wheels turn when the car stands still, degrees "
         "per second"},
-    {"Driving", "steer_half_speed_kmh", "40", 1, 10000,
+    {"Driving", "steer_half_speed_kmh", "Steering half as fast at", 5, " km/h", "40", 1, 10000,
         "The wheels turn slower the faster you drive: half as fast at this "
         "speed.\r\n; A larger number makes the steering quicker at speed"},
-    {"Handbrake", "braking", "3.0", 0, 100,
+    {"Handbrake", "braking", "Handbrake braking", 0.5, " m/s2", "3.0", 0, 100,
         "Slowing down with Space held, metres per second squared"},
-    {"Handbrake", "turning", "1.6", 1, 10,
+    {"Handbrake", "turning", "Handbrake turning", 0.1, " x", "1.6", 1, 10,
         "How many times faster the nose turns with the handbrake"},
-    {"Handbrake", "max_spin_degrees", "130", 10, 1000,
+    {"Handbrake", "max_spin_degrees", "Handbrake fastest spin", 10, " deg/s", "130", 10, 1000,
         "The fastest the nose turns with the handbrake, degrees per second"},
-    {"Handbrake", "grip", "0.8", 0, 100,
+    {"Handbrake", "grip", "Handbrake grip", 0.1, "", "0.8", 0, 100,
         "How fast the car starts to go where it points, while Space is held."
         "\r\n; Smaller slides longer and wider"},
-    {"Handbrake", "grip_after", "3.0", 0.1, 100,
+    {"Handbrake", "grip_after", "Grip after handbrake", 0.25, "", "3.0", 0.1, 100,
         "The same after letting go of Space"},
-    {"Handbrake", "throttle_pull", "1.5", 0, 100,
+    {"Handbrake", "throttle_pull", "Throttle pull", 0.25, "", "1.5", 0, 100,
         "Added grip while W is held: the front wheels pull the car straight"},
-    {"Handbrake", "slide_braking", "5.0", 0, 100,
+    {"Handbrake", "slide_braking", "Sideways braking", 0.5, " m/s2", "5.0", 0, 100,
         "Slowing down when going fully sideways, metres per second squared"},
-    {"Handbrake", "max_slide_degrees", "80", 0, 170,
+    {"Handbrake", "max_slide_degrees", "Largest slide", 5, " deg", "80", 0, 170,
         "The most the car can point away from where it goes"},
-    {"Camera", "mouse_sensitivity", "0.003", 0.0001, 0.1,
+    {"Camera", "mouse_sensitivity", "Mouse sensitivity", 0.0005, "", "0.003", 0.0001, 0.1,
         "Radians for each pixel that the mouse moves"},
-    {"Camera", "camera_distance", "7.0", 1, 1000,
+    {"Camera", "camera_distance", "Camera distance", 0.5, " m", "7.0", 1, 1000,
         "Metres from the car when you get in"},
-    {"Camera", "min_distance", "3.0", 1, 1000,
+    {"Camera", "min_distance", "Nearest camera", 0.5, " m", "3.0", 1, 1000,
         "Nearest and farthest distance of the mouse wheel, metres"},
-    {"Camera", "max_distance", "60.0", 1, 1000, 0}
+    {"Camera", "max_distance", "Farthest camera", 5, " m", "60.0", 1, 1000, 0}
 };
 
 double settings[SETTING_COUNT];
+bool changed[SETTING_COUNT]; // In the menu, and not yet saved.
+std::string settingsFile;
 
 struct Vertex {
     float x, y, z;
@@ -479,6 +485,7 @@ double y = 0;
 double z = 0;
 
 void loadSettings(const std::string& filename) {
+    settingsFile = filename;
     if (!common::fileExists(filename)) {
         // Without write access, for example on a CD, there is just no file.
         std::ofstream file(filename.c_str(), std::ios::binary);
@@ -515,7 +522,8 @@ void loadSettings(const std::string& filename) {
 
         if (end == text.c_str() || !common::finiteValue(value))
             value = std::strtod(setting.usual, 0);
-        settings[i] = limited(value, setting.minimum, setting.maximum);
+        if (!changed[i])
+            settings[i] = limited(value, setting.minimum, setting.maximum);
     }
 
     settings[MAX_DISTANCE] =
@@ -524,6 +532,57 @@ void loadSettings(const std::string& filename) {
         settings[CAMERA_DISTANCE],
         settings[MIN_DISTANCE], settings[MAX_DISTANCE]
     );
+}
+
+int menuCount() {
+    return SETTING_COUNT;
+}
+
+std::string menuText(int index) {
+    const Setting& setting = SETTINGS[index];
+    char value[40];
+    std::sprintf(value, "%g", settings[index]);
+    return std::string(setting.label) + ": " + value + setting.unit;
+}
+
+void menuChange(int index, int direction) {
+    const Setting& setting = SETTINGS[index];
+    // Whole steps, so that many changes do not leave odd decimals.
+    const double steps =
+        std::floor(settings[index] / setting.step + 0.5) + direction;
+    settings[index] = limited(
+        steps * setting.step, setting.minimum, setting.maximum
+    );
+    changed[index] = true;
+    cameraDistance = limited(
+        index == CAMERA_DISTANCE ? settings[index] : cameraDistance,
+        settings[MIN_DISTANCE], settings[MAX_DISTANCE]
+    );
+}
+
+bool saveSettings() {
+    bool saved = true;
+    for (int i = 0; i < SETTING_COUNT; ++i) {
+        if (!changed[i])
+            continue;
+        char value[40];
+        std::sprintf(value, "%g", settings[i]);
+        if (WritePrivateProfileStringA(
+                SETTINGS[i].section, SETTINGS[i].key, value,
+                settingsFile.c_str()
+            )) {
+            changed[i] = false;
+        } else {
+            saved = false;
+        }
+    }
+    return saved;
+}
+
+void reloadSettings() {
+    for (int i = 0; i < SETTING_COUNT; ++i)
+        changed[i] = false;
+    loadSettings(settingsFile);
 }
 
 bool initialize(const std::string& filename) {

@@ -13,7 +13,7 @@ Historyviewer/espoo2008*/
 car.ini
 settings.ini
 multiplayer.ini
-server/server
+aikalaatikko-server/server
 
 __pycache__/
 Thumbs.db

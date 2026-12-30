@@ -59,6 +59,8 @@ If C does nothing, the data folder has no car. [Adding the city data](#adding-th
 
 The program makes `car.ini` next to `Historyviewer.exe` the first time it starts. Open it in Notepad, change a number and save. The file is read every time you get in, so press C twice to try the change.
 
+The same values are in the settings, on the tab **Car and saving**. A change there is used at once. "Save settings to file" writes it to `car.ini`, and "Load settings from file" forgets changes that were not saved.
+
 | Name | Usual value | Meaning |
 |---|---|---|
 | `max_speed_kmh` | 120 | Top speed, km/h |
@@ -90,7 +92,13 @@ If the steering is too quick at speed, lower `steer_half_speed_kmh`. If it is to
 
 ## Graphics settings
 
-Esc opens the settings. Up and Down select a row, Left and Right change it, and the mouse works too: left button for more, right button for less. You can keep moving with WASD, Q and E while the settings are open, to see what a change does. Rows marked "at the next start" change only when the program starts again.
+Esc opens the settings. They have three tabs:
+
+- **Graphics**: the preset and how things look.
+- **Distance and speed**: how far things are drawn and loaded, and the screen.
+- **Car and saving**: saving and loading, exit, and how the car drives.
+
+Click a tab, or move Up to the row of tabs and press Left or Right. Up and Down select a row, Left and Right change it, and the mouse works too: left button for more, right button for less. You can keep moving with WASD, Q and E while the settings are open, to see what a change does. Rows marked "at the next start" change only when the program starts again.
 
 | Setting | If the program is slow |
 |---|---|

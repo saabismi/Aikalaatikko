@@ -55,6 +55,14 @@ extern double x, y, z; // Middle of the rear axle on the ground.
 // replaced by the usual one.
 void loadSettings(const std::string& filename);
 
+// The values of car.ini in the settings menu. A value changed there is used
+// at once, and written to the file only by saveSettings().
+int menuCount();
+std::string menuText(int index);        // "Top speed: 120 km/h"
+void menuChange(int index, int direction);
+bool saveSettings();
+void reloadSettings();                  // Forget changes made in the menu.
+
 // Read the model. Without it the viewer works, but there is no car.
 bool initialize(const std::string& filename);
 bool available();

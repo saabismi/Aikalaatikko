@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "../Historyviewer/protocol.h"
+#include "protocol.h"
 
 using namespace protocol;
 

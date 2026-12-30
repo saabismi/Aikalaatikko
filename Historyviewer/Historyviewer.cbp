@@ -42,6 +42,10 @@
 			<Add library="winmm" />
 			<Add library="wsock32" />
 		</Linker>
+		<ExtraCommands>
+			<Add after="cmd /c copy /Y protocol.h ..\aikalaatikko-server\protocol.h" />
+			<Mode after="always" />
+		</ExtraCommands>
 		<Unit filename="Historyviewer.rc">
 			<Option compilerVar="WINDRES" />
 		</Unit>

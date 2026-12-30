@@ -34,7 +34,7 @@ Use a 32-bit MinGW for a program that runs on 32-bit Windows. `main_old.cpp` is 
 | `net.cpp` | The connection to the server, the other players and the chat lines |
 | `multiplayer.cpp` | Drawing the others, their name tags and the chat |
 | `protocol.h` | The messages, shared with the server |
-| `../server/server.cpp` | The server for Linux, see [its README](../server/README.md) |
+| `../aikalaatikko-server/` | The server for Linux, see [its README](../aikalaatikko-server/README.md) |
 | `xp_compat.cpp` | Replacements for functions that Windows XP lacks, only for newer compilers |
 | `car.cpp` | The car: driving, its camera, its model and the ground under it |
 | `settings.cpp` | Graphics presets, `settings.ini` and the rows of the menu |
@@ -61,7 +61,7 @@ The connection is TCP and runs on the main thread: the socket does not block, an
 
 The others are drawn 150 ms in the past, between the last two messages. When messages stop, they keep moving for up to 1.5 s, and the difference is faded away when news comes again (`net.cpp`).
 
-A new kind of message goes to `protocol.h`, and both the program and the server are then built again. Raise `VERSION` if an old program could not follow. The messages are written byte by byte, so a client on another system can use them as they are.
+A new kind of message goes to `Historyviewer/protocol.h`, and both the program and the server are then built again. The Release and Debug builds in Code::Blocks copy the file to `aikalaatikko-server` (a step after the build in the project file). If you build by hand, copy it yourself. Commit both. Raise `VERSION` if an old program could not follow. The messages are written byte by byte, so a client on another system can use them as they are.
 
 **Windows 98:** `CreateThread` needs a place for the thread number there, and new code must not use functions that came later.
 
@@ -75,11 +75,11 @@ All are `.ini` files read with the Windows functions for them.
 | `settings.ini` | Next to the program, or `%APPDATA%\Historyviewer settings.ini` if that can't be written | "Save settings to file" |
 | `program.ini` | Next to the program or in one of the three folders above it | In the repository, edited by hand. It is also built into the program and used when no file is found. For another icon in the `.exe`, change its name in `Historyviewer.rc` too |
 
-**A new graphics setting:** add it to the `enum` in `settings.h` and, at the same place, a row to `items` in `settings.cpp`. The row has its name in the menu, its name in the file, the limits, the step and the value for each preset. The menu and the file then handle it. Take it into use in `applyViewerSettings` in `main.cpp`.
+**A new graphics setting:** add it to the `enum` in `settings.h` and, at the same place, a row to `items` in `settings.cpp`. The row has its name in the menu, its name in the file, the limits, the step and the value for each preset. Put it on a tab in `tabRows` in `main.cpp`. The menu and the file then handle it. Take it into use in `applyViewerSettings` in `main.cpp`.
 
 **Changing a preset:** edit the last numbers of the rows in `items` (Very low, Low, Medium, High, Ultra).
 
-**A new car value:** add it to the `enum` and to `SETTINGS` in `car.cpp`, and use it as `settings[NAME]`. The comment in the row is written to `car.ini`. A `car.ini` made earlier gets the new line without the comment.
+**A new car value:** add it to the `enum` and to `SETTINGS` in `car.cpp`, and use it as `settings[NAME]`. The row has its name, step and unit for the settings menu; the menu shows it on the last tab. The comment in the row is written to `car.ini`. A `car.ini` made earlier gets the new line without the comment.
 
 ## City data
 
