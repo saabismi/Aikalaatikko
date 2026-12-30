@@ -253,7 +253,7 @@ HWND windowHandle = 0;
 HDC deviceContext = 0;
 HGLRC renderingContext = 0;
 GLuint fontBase = 0;
-std::string windowTitle = "Historyviewer";
+std::string windowTitle = "Aikalaatikko";
 std::string logoFile; // Icon file, or empty to use the built-in one.
 std::string usualServer; // Offered in the start window.
 int fontWidth = 9; // Width of one fixed-pitch character in pixels.
