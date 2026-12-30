@@ -113,13 +113,15 @@ struct Part {
     unsigned int indexCount;
     common::Buffer vertexBuffer;
     common::Buffer indexBuffer;
+    unsigned int paintStart; // Indices from here on are painted parts.
 
     Part()
         : radius(0),
           vertexCount(0),
           indexCount(0),
           vertexBuffer(common::VERTEX_BUFFER),
-          indexBuffer(common::INDEX_BUFFER) {}
+          indexBuffer(common::INDEX_BUFFER),
+          paintStart(0) {}
 };
 
 // The body, then the wheels: front left, front right, rear left, rear right.
@@ -134,6 +136,7 @@ double speed = 0;    // Metres per second, negative when reversing.
 double steering = 0; // Positive to the left.
 double course = 0;   // Way of travel. Differs from heading only in a slide.
 double rolled = 0;   // Metres driven.
+const unsigned char* ownPaint = 0;
 double heights[4] = { 0, 0, 0, 0 }; // Ground under each wheel.
 bool grounded = false; // False until the ground under the car is loaded.
 
@@ -192,10 +195,26 @@ bool readPart(std::ifstream& file, Part& part) {
         if (part.indices[i] >= part.vertexCount)
             return false;
     }
+
+    // The converter marks the corners of painted parts with alpha 254.
+    // Their triangles are moved to the end, to be drawn on their own.
+    std::vector<unsigned short> plain, painted;
+    for (unsigned int i = 0; i < part.indexCount; i += 3) {
+        std::vector<unsigned short>& list =
+            part.vertices[part.indices[i]].colour[3] == 254
+                ? painted : plain;
+        list.insert(
+            list.end(),
+            part.indices.begin() + i, part.indices.begin() + i + 3
+        );
+    }
+    part.paintStart = (unsigned int)plain.size();
+    plain.insert(plain.end(), painted.begin(), painted.end());
+    part.indices.swap(plain);
     return true;
 }
 
-void drawPart(const Part& part) {
+void drawPart(const Part& part, const unsigned char* paint) {
     part.vertexBuffer.bind();
     part.indexBuffer.bind();
 
@@ -206,10 +225,23 @@ void drawPart(const Part& part) {
     glNormalPointer(GL_FLOAT, sizeof(Vertex), start + 12);
     glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vertex), start + 24);
 
-    glDrawElements(
-        GL_TRIANGLES, (GLsizei)part.indexCount, GL_UNSIGNED_SHORT,
-        part.indexBuffer.empty() ? (const void*)&part.indices[0] : 0
-    );
+    const unsigned short* indices =
+        part.indexBuffer.empty() ? &part.indices[0] : 0;
+    const unsigned int plain = paint ? part.paintStart : part.indexCount;
+    if (plain > 0) {
+        glDrawElements(
+            GL_TRIANGLES, (GLsizei)plain, GL_UNSIGNED_SHORT, indices
+        );
+    }
+    if (plain < part.indexCount) {
+        glDisableClientState(GL_COLOR_ARRAY);
+        glColor3ubv(paint);
+        glDrawElements(
+            GL_TRIANGLES, (GLsizei)(part.indexCount - plain),
+            GL_UNSIGNED_SHORT, indices + plain
+        );
+        glEnableClientState(GL_COLOR_ARRAY);
+    }
 
     part.vertexBuffer.unbind();
     part.indexBuffer.unbind();
@@ -692,7 +724,7 @@ void draw(
 
     glPushMatrix();
     glMultMatrixd(matrix);
-    drawPart(parts[0]);
+    drawPart(parts[0], look.paint);
 
     for (int i = 0; i < 4; ++i) {
         const Part& wheel = parts[i + 1];
@@ -703,7 +735,7 @@ void draw(
         glRotated(
             wrapped(-look.rolled / wheel.radius) * 180 / PI, 1, 0, 0
         );
-        drawPart(wheel);
+        drawPart(wheel, look.paint);
         glPopMatrix();
     }
 
@@ -727,7 +759,12 @@ Look look() {
     );
     result.steering = steering;
     result.rolled = rolled;
+    result.paint = ownPaint;
     return result;
+}
+
+void setPaint(const unsigned char* colour) {
+    ownPaint = colour;
 }
 
 double velocity() {

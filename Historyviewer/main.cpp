@@ -3521,6 +3521,9 @@ int WINAPI WinMain(
     );
 
     car::loadSettings(common::programFolder() + "\\car.ini");
+    // In multiplayer the car has the colour of the name tag.
+    if (net::connected())
+        car::setPaint(multiplayer::colourValue(choice.colour));
 
     // Start the worker only after the indexes and textures are ready.
     InitializeCriticalSection(&loaderLock);

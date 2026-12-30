@@ -86,7 +86,11 @@ struct Look {
     double heading, pitch, roll; // Pitch up and roll right are positive.
     double steering;             // Front wheels, positive to the left.
     double rolled;               // Metres driven, for turning the wheels.
+    const unsigned char* paint;  // Colour of the paint, or 0 for the model's.
 };
+
+// Paint our own car in this colour (three bytes, which must stay), or 0.
+void setPaint(const unsigned char* colour);
 
 // Our own car, and its speed in metres per second.
 Look look();
