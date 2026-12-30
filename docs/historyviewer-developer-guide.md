@@ -5,7 +5,7 @@ How the viewer is built, how it works inside, and where to change things. How to
 ## Principles
 
 - It must run on Windows XP and on the hardware of that time: C++98, the Win32 API and OpenGL 1.1. Newer OpenGL features (vertex buffers, texture compression, anisotropic filtering, vertical sync) are used only if the graphics card has them.
-- No libraries other than Windows' own: gdi32, user32, kernel32, opengl32 and winmm. If one is ever needed, it should be open source and from the same period.
+- No libraries other than Windows' own: gdi32, user32, kernel32, opengl32, winmm and wsock32 (Winsock 1.1). If one is ever needed, it should be open source and from the same period.
 - Historyviewer adapts to the output of wallroofer, roader and landcoverer, not the other way round. Differences are handled in the converter.
 - Everything that a player may want to change is in a settings file, not in the code.
 
@@ -17,7 +17,7 @@ How the viewer is built, how it works inside, and where to change things. How to
 
 ```
 windres Historyviewer.rc resources.o
-g++ -std=c++98 -O2 -static -mwindows resources.o car.cpp common.cpp main.cpp models.cpp settings.cpp vegetation.cpp xp_compat.cpp -o bin\Release\Historyviewer.exe -lgdi32 -luser32 -lkernel32 -lopengl32 -lwinmm
+g++ -std=c++98 -O2 -static -mwindows resources.o car.cpp common.cpp main.cpp models.cpp settings.cpp vegetation.cpp multiplayer.cpp net.cpp xp_compat.cpp -o bin\Release\Historyviewer.exe -lgdi32 -luser32 -lkernel32 -lopengl32 -lwinmm -lwsock32
 ```
 
 Use a 32-bit MinGW for a program that runs on 32-bit Windows. `main_old.cpp` is not part of the program.
@@ -31,6 +31,10 @@ Use a 32-bit MinGW for a program that runs on 32-bit Windows. `main_old.cpp` is 
 | `main.cpp` | Windows, input, cameras, terrain and ground, tile loading, the text overlay, the menu and the start window |
 | `models.cpp` | Buildings and roads: `models::Layer` reads and draws both |
 | `vegetation.cpp` | Plants as billboards |
+| `net.cpp` | The connection to the server, the other players and the chat lines |
+| `multiplayer.cpp` | Drawing the others, their name tags and the chat |
+| `protocol.h` | The messages, shared with the server |
+| `../server/server.cpp` | The server for Linux, see [its README](../server/README.md) |
 | `xp_compat.cpp` | Replacements for functions that Windows XP lacks, only for newer compilers |
 | `car.cpp` | The car: driving, its camera, its model and the ground under it |
 | `settings.cpp` | Graphics presets, `settings.ini` and the rows of the menu |
@@ -50,6 +54,16 @@ Use a 32-bit MinGW for a program that runs on 32-bit Windows. `main_old.cpp` is 
 **The car.** The four wheels follow the ground: `groundHeight` finds the first surface below a point, looking from 1.5 m above it, so the car can be both on a bridge and under it. The drawn meshes are in graphics memory and can't be read back, so the loader thread reads the ground near the car separately (`loadDriveGround`, `car::Ground`). Water, wires, poles and similar are left out by the names of their materials (`notGround` in `models.cpp`).
 
 **The mouse** is captured by hiding it, keeping it in the window and moving it back to the middle after every movement (`captureMouse`). Call `showMessage` instead of `MessageBox` while the viewer runs, so that it is released first.
+
+## Multiplayer
+
+The connection is TCP and runs on the main thread: the socket does not block, and `updateNetwork` reads and sends once a frame. Each program sends its place ten times a second and the server passes it on at once, without storing anything. Places are map coordinates in centimetres, so that they mean the same with differently converted data.
+
+The others are drawn 150 ms in the past, between the last two messages. When messages stop, they keep moving for up to 1.5 s, and the difference is faded away when news comes again (`net.cpp`).
+
+A new kind of message goes to `protocol.h`, and both the program and the server are then built again. Raise `VERSION` if an old program could not follow. The messages are written byte by byte, so a client on another system can use them as they are.
+
+**Windows 98:** `CreateThread` needs a place for the thread number there, and new code must not use functions that came later.
 
 ## Settings files
 

@@ -42,6 +42,7 @@ typedef bool (*GroundHeight)(double x, double y, double z, double& result);
 // What the driver does.
 struct Controls {
     bool forward, back, left, right;
+    bool handbrake;
 };
 
 // Viewer coordinates: X east, Y up, Z south. Angles are in radians, and
@@ -77,6 +78,27 @@ void placeCamera(
 );
 
 double speedKmh();
+
+// How a car is drawn: the middle of its rear axle, which way it points and
+// how its wheels stand.
+struct Look {
+    double x, y, z;
+    double heading, pitch, roll; // Pitch up and roll right are positive.
+    double steering;             // Front wheels, positive to the left.
+    double rolled;               // Metres driven, for turning the wheels.
+};
+
+// Our own car, and its speed in metres per second.
+Look look();
+double velocity();
+
+// Draw a car of another player. The modelview matrix must hold only the
+// camera rotation.
+void draw(
+    const Look& look,
+    double cameraX, double cameraY, double cameraZ,
+    bool wireframe
+);
 
 // The modelview matrix must hold only the camera rotation.
 void render(double cameraX, double cameraY, double cameraZ, bool wireframe);

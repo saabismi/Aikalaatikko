@@ -1,0 +1,11 @@
+[Unit]
+Description=Aikalaatikko multiplayer server
+After=network.target
+
+[Service]
+ExecStart=/opt/aikalaatikko/server 28200 16
+DynamicUser=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

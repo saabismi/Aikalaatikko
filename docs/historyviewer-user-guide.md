@@ -25,6 +25,8 @@ The mouse always turns the view, so you don't need to hold a button. Open the se
 | Tab | Change between flight and orbit |
 | Right button + mouse | Orbit: move sideways |
 | C | Get in the car, or out of it |
+| Space | In the car: handbrake |
+| Y | In multiplayer: write a chat message |
 | Esc | Open and close the settings |
 | Home | Close the program |
 | F1 | Hide or show the help text |
@@ -34,9 +36,21 @@ The mouse always turns the view, so you don't need to hold a button. Open the se
 
 In orbit mode the camera turns around the orange cross.
 
+## Multiplayer
+
+In the start window choose **Multiplayer**, write a name and the address of the server, pick the colour of your name tag and then a graphics preset. The choices are remembered in `multiplayer.ini` next to the program. Without a server, or with **Singleplayer**, everything works as before.
+
+- The others are shown as cars when they drive and as diamonds when they fly, with their names above them.
+- A name can be up to 20 characters and only one player at a time can have it.
+- There are no collisions: you can drive through each other.
+- Everyone needs their own copy of the city data. Players see each other in the right places even if their data was converted separately.
+- If the connection is lost, the program goes on alone. Start it again to rejoin.
+
+**Chat:** press **Y**, write and press Enter. Esc cancels. While you write, the keys do not move you. The chat goes away 10 seconds after the last message, and it is not saved anywhere. A message can be 200 characters long.
+
 ## Driving
 
-C puts the car on the ground below you (in orbit mode at the orange cross) and gets you in. W accelerates, S brakes and then reverses, A and D steer. C gets you out, and the camera stays where it is. There is no suspension and there are no collisions, so you can drive through walls.
+C puts the car on the ground below you (in orbit mode at the orange cross) and gets you in. W accelerates, S brakes and then reverses, A and D steer, and Space is the handbrake. C gets you out, and the camera stays where it is. There is no suspension and there are no collisions, so you can drive through walls.
 
 If C does nothing, the data folder has no car. [Adding the city data](#adding-the-city-data) tells how to add it.
 
@@ -57,6 +71,19 @@ The program makes `car.ini` next to `Historyviewer.exe` the first time it starts
 | `mouse_sensitivity` | 0.003 | Turning of the camera in the car, radians per pixel |
 | `camera_distance` | 7.0 | Distance from the car when you get in, m |
 | `min_distance`, `max_distance` | 3.0, 60.0 | Limits of the mouse wheel, m |
+
+**Handbrake.** While Space is held, the rear of the car loses its grip: the nose turns faster and the car slides on where it was going. The car is front-wheel drive, so holding W pulls it straight. The values are under `[Handbrake]` in `car.ini`:
+
+| Name | Usual value | Meaning |
+|---|---|---|
+| `braking` | 3.0 | Slowing down while Space is held, m/s² |
+| `turning` | 1.6 | How many times faster the nose turns |
+| `max_spin_degrees` | 130 | The fastest the nose turns, degrees per second |
+| `grip` | 0.8 | How fast the car starts to go where it points while Space is held. Smaller slides wider |
+| `grip_after` | 3.0 | The same after letting go |
+| `throttle_pull` | 1.5 | Added grip while W is held |
+| `slide_braking` | 5.0 | Slowing down when going sideways, m/s² |
+| `max_slide_degrees` | 80 | The most the car can point away from where it goes |
 
 If the steering is too quick at speed, lower `steer_half_speed_kmh`. If it is too slow, raise it. Delete the file to get the usual values back.
 

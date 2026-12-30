@@ -12,6 +12,8 @@ Historyviewer/espoo2008*/
 # The user's own settings
 car.ini
 settings.ini
+multiplayer.ini
+server/server
 
 __pycache__/
 Thumbs.db

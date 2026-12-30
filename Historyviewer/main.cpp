@@ -1,6 +1,9 @@
 #include "car.h"
 #include "common.h"
 #include "models.h"
+#include "multiplayer.h"
+#include "net.h"
+#include "protocol.h"
 #include "settings.h"
 #include "vegetation.h"
 
@@ -252,6 +255,7 @@ HGLRC renderingContext = 0;
 GLuint fontBase = 0;
 std::string windowTitle = "Historyviewer";
 std::string logoFile; // Icon file, or empty to use the built-in one.
+std::string usualServer; // Offered in the start window.
 int fontWidth = 9; // Width of one fixed-pitch character in pixels.
 
 int viewportWidth = 1100;
@@ -308,6 +312,7 @@ double fps = 0;
 CRITICAL_SECTION loaderLock;
 HANDLE loaderEvent = 0;
 HANDLE loaderThread = 0;
+DWORD loaderThreadId = 0; // Windows 98 needs a place for it.
 volatile LONG loaderStop = 0;
 
 std::vector<Request> requests;
@@ -1534,13 +1539,39 @@ void enterCar() {
 
 void updateCar(double dt) {
     const car::Controls controls = {
-        keys['W'], keys['S'], keys['A'], keys['D']
+        keys['W'], keys['S'], keys['A'], keys['D'], keys[VK_SPACE]
     };
     car::update(dt, controls, groundHeight);
 
     double position[3];
     car::placeCamera(groundHeight, position, yaw, pitch);
     camera = Vec(position[0], position[1], position[2]);
+}
+
+// Tell the server where we are and move the others.
+void updateNetwork() {
+    if (!net::connected())
+        return;
+
+    net::Pose mine = net::Pose();
+    mine.driving = car::driving;
+    if (car::driving) {
+        const car::Look look = car::look();
+        mine.east = originX + look.x;
+        mine.north = originY - look.z;
+        mine.up = originZ + look.y;
+        mine.yaw = look.heading;
+        mine.pitch = look.pitch;
+        mine.roll = look.roll;
+        mine.speed = car::velocity();
+        mine.steer = look.steering;
+    } else {
+        mine.east = originX + camera.x;
+        mine.north = originY - camera.z;
+        mine.up = originZ + camera.y;
+        mine.yaw = yaw;
+    }
+    net::update(timeGetTime(), mine);
 }
 
 void updateCamera(double dt) {
@@ -1800,8 +1831,8 @@ void drawOverlay() {
     if (car::driving) {
         std::sprintf(
             line,
-            "C: leave the car  WASD: drive  Mouse: look  Wheel: zoom  |  "
-            "%.0f km/h",
+            "C: leave the car  WASD: drive  Space: handbrake  Mouse: look"
+            "  |  %.0f km/h",
             car::speedKmh()
         );
         lines.push_back(line);
@@ -1871,6 +1902,14 @@ void drawOverlay() {
         roads.failedLoadCount()
     );
     lines.push_back(line);
+
+    if (net::connected()) {
+        std::sprintf(
+            line, "Multiplayer: %lu other players | Y: chat",
+            (unsigned long)net::players().size()
+        );
+        lines.push_back(line);
+    }
 
     drawTextPanel(4, 4, lines);
 
@@ -2309,6 +2348,9 @@ void render() {
     roads.end();
 
     car::render(camera.x, camera.y, camera.z, wireframe);
+    multiplayer::drawPlayers(
+        camera.x, camera.y, camera.z, originX, originY, originZ, wireframe
+    );
 
     // Opaque buildings must be drawn before alpha-tested plants.
     buildings.begin(wireframe, lighting);
@@ -2353,7 +2395,14 @@ void render() {
         glEnd();
     }
 
+    const multiplayer::Screen screen = {
+        viewportWidth, viewportHeight, fontBase, fontWidth
+    };
+    multiplayer::drawNames(
+        screen, camera.x, camera.y, camera.z, originX, originY, originZ
+    );
     drawOverlay();
+    multiplayer::drawChat(screen, timeGetTime());
     drawSettingsMenu();
     SwapBuffers(deviceContext);
 }
@@ -2432,10 +2481,19 @@ LRESULT CALLBACK windowProc(
             return 0;
         }
 
+        // While a message is written, the keys do not move anything.
+        if (multiplayer::chatOpen()) {
+            if (wParam == VK_RETURN)
+                multiplayer::sendChat();
+            else if (wParam == VK_ESCAPE)
+                multiplayer::closeChat();
+            return 0;
+        }
+
         // The menu does not use these, so moving works while it is open.
         if (wParam == 'W' || wParam == 'A' || wParam == 'S'
             || wParam == 'D' || wParam == 'Q' || wParam == 'E'
-            || wParam == VK_SHIFT) {
+            || wParam == VK_SHIFT || wParam == VK_SPACE) {
             keys[wParam] = true;
             return 0;
         }
@@ -2503,6 +2561,17 @@ LRESULT CALLBACK windowProc(
                 switchCamera();
         }
 
+        return 0;
+
+    case WM_CHAR:
+        if (multiplayer::chatOpen()) {
+            multiplayer::typeCharacter((unsigned int)wParam);
+        } else if ((wParam == 'y' || wParam == 'Y') && net::connected()
+                   && !settingsVisible) {
+            for (int i = 0; i < 256; ++i)
+                keys[i] = false;
+            multiplayer::openChat();
+        }
         return 0;
 
     case WM_KEYUP:
@@ -2637,8 +2706,73 @@ enum {
     BUTTON_PRESET = 101, // One for each preset.
     BUTTON_CUSTOM = 110,
     BOX_FULL_SCREEN,
-    LIST_RESOLUTION
+    LIST_RESOLUTION,
+    RADIO_SINGLE,
+    RADIO_MULTI,
+    EDIT_NAME,
+    LIST_COLOUR,
+    EDIT_SERVER
 };
+
+multiplayer::Choice choice;
+
+std::string controlText(HWND window, int id) {
+    char text[256];
+    text[0] = 0;
+    GetDlgItemTextA(window, id, text, sizeof(text));
+    std::string result = text;
+    const size_t first = result.find_first_not_of(' ');
+    if (first == std::string::npos)
+        return "";
+    return result.substr(first, result.find_last_not_of(' ') - first + 1);
+}
+
+// Name and the rest can be written only in multiplayer.
+void enableMultiplayer(HWND window) {
+    const bool on =
+        IsDlgButtonChecked(window, RADIO_MULTI) == BST_CHECKED;
+    EnableWindow(GetDlgItem(window, EDIT_NAME), on);
+    EnableWindow(GetDlgItem(window, LIST_COLOUR), on);
+    EnableWindow(GetDlgItem(window, EDIT_SERVER), on);
+}
+
+// Remember the choices and, in multiplayer, join the server. On failure the
+// start window stays open.
+bool joinChosen(HWND window) {
+    choice.multiplayer =
+        IsDlgButtonChecked(window, RADIO_MULTI) == BST_CHECKED;
+    choice.name = controlText(window, EDIT_NAME);
+    choice.server = controlText(window, EDIT_SERVER);
+    const LRESULT colour = SendDlgItemMessageA(
+        window, LIST_COLOUR, CB_GETCURSEL, 0, 0
+    );
+    if (colour >= 0)
+        choice.colour = (int)colour;
+    multiplayer::saveChoice(choice);
+
+    if (!choice.multiplayer)
+        return true;
+
+    std::string error;
+    if (choice.name.empty())
+        error = "Write a name first.";
+    else if (choice.server.empty())
+        error = "Write the address of the server.";
+    else {
+        const HCURSOR old = SetCursor(LoadCursor(0, IDC_WAIT));
+        const bool joined = net::connect(
+            choice.server, multiplayer::toUtf8(choice.name),
+            multiplayer::colourValue(choice.colour), error
+        );
+        SetCursor(old);
+        if (joined)
+            return true;
+    }
+    MessageBoxA(
+        window, error.c_str(), "Multiplayer", MB_OK | MB_ICONWARNING
+    );
+    return false;
+}
 
 LRESULT CALLBACK launcherProc(
     HWND hwnd,
@@ -2651,7 +2785,15 @@ LRESULT CALLBACK launcherProc(
         bool preset = id >= BUTTON_PRESET
             && id < BUTTON_PRESET + settings::PRESET_COUNT;
 
+        if (id == RADIO_SINGLE || id == RADIO_MULTI) {
+            enableMultiplayer(hwnd);
+            return 0;
+        }
+
         if (preset || id == BUTTON_CUSTOM) {
+            if (!joinChosen(hwnd))
+                return 0;
+
             // The file was read when this window opened.
             if (preset) {
                 settings::useDefaults();
@@ -2714,6 +2856,7 @@ std::string builtInText(const std::string& key) {
 // or in one of the three folders above it, replaces the built-in ones.
 void loadProgramInfo() {
     std::string name = builtInText("name");
+    usualServer = builtInText("server");
     std::string folder = common::programFolder();
 
     for (int i = 0; i < 4; ++i, folder += "\\..") {
@@ -2722,6 +2865,10 @@ void loadProgramInfo() {
             continue;
 
         name = common::iniText(file, "Program", "name");
+        const std::string server =
+            common::iniText(file, "Program", "server");
+        if (!server.empty())
+            usualServer = server;
         const std::string logo = common::iniText(file, "Program", "logo");
         if (!logo.empty())
             logoFile = common::joinPath(folder, logo);
@@ -2799,7 +2946,7 @@ bool chooseSettings(HINSTANCE instance) {
         windowTitle.c_str(),
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
         CW_USEDEFAULT, CW_USEDEFAULT,
-        570, 225,
+        570, 345,
         0, 0, instance, 0
     );
 
@@ -2810,35 +2957,79 @@ bool chooseSettings(HINSTANCE instance) {
     addControl(
         launcher, "STATIC",
         "Choose a preset. Start with Low on older hardware.",
-        0, 20, 20, 520, 25, 0
+        0, 20, 140, 520, 25, 0
     );
+
+    choice = multiplayer::loadChoice(usualServer);
+    addControl(
+        launcher, "BUTTON", "Singleplayer",
+        BS_AUTORADIOBUTTON | WS_TABSTOP | WS_GROUP,
+        20, 15, 130, 25, RADIO_SINGLE
+    );
+    addControl(
+        launcher, "BUTTON", "Multiplayer", BS_AUTORADIOBUTTON,
+        160, 15, 130, 25, RADIO_MULTI
+    );
+    CheckRadioButton(
+        launcher, RADIO_SINGLE, RADIO_MULTI,
+        choice.multiplayer ? RADIO_MULTI : RADIO_SINGLE
+    );
+
+    addControl(launcher, "STATIC", "Name", WS_GROUP, 20, 52, 90, 20, 0);
+    HWND name = addControl(
+        launcher, "EDIT", choice.name.c_str(),
+        WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL,
+        120, 50, 180, 22, EDIT_NAME
+    );
+    SendMessageA(name, EM_LIMITTEXT, protocol::MAXIMUM_NAME, 0);
+
+    addControl(launcher, "STATIC", "Tag colour", 0, 320, 52, 80, 20, 0);
+    HWND colours = addControl(
+        launcher, "COMBOBOX", "",
+        CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP,
+        410, 49, 130, 220, LIST_COLOUR
+    );
+    for (int i = 0; i < multiplayer::COLOUR_COUNT; ++i) {
+        SendMessageA(
+            colours, CB_ADDSTRING, 0, (LPARAM)multiplayer::colourName(i)
+        );
+    }
+    SendMessageA(colours, CB_SETCURSEL, choice.colour, 0);
+
+    addControl(launcher, "STATIC", "Server", 0, 20, 87, 90, 20, 0);
+    addControl(
+        launcher, "EDIT", choice.server.c_str(),
+        WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL,
+        120, 85, 420, 22, EDIT_SERVER
+    );
+    enableMultiplayer(launcher);
 
     for (int i = 0; i < settings::PRESET_COUNT; ++i) {
         addControl(
             launcher, "BUTTON", settings::presetName(i),
             BS_PUSHBUTTON | WS_TABSTOP,
-            20 + i * 104, 55, 98, 35, BUTTON_PRESET + i
+            20 + i * 104, 175, 98, 35, BUTTON_PRESET + i
         );
     }
 
     HWND custom = addControl(
         launcher, "BUTTON",
         settingsSaved ? "Custom settings" : "No settings file found",
-        BS_PUSHBUTTON | WS_TABSTOP, 20, 100, 202, 35, BUTTON_CUSTOM
+        BS_PUSHBUTTON | WS_TABSTOP, 20, 220, 202, 35, BUTTON_CUSTOM
     );
     EnableWindow(custom, settingsSaved);
 
     if (HICON logo = loadLogo(64)) {
         HWND picture = addControl(
             launcher, "STATIC", "", SS_ICON,
-            470, 105, 64, 64, 0
+            470, 225, 64, 64, 0
         );
         SendMessageA(picture, STM_SETIMAGE, IMAGE_ICON, (LPARAM)logo);
     }
 
     addControl(
         launcher, "BUTTON", "Full screen",
-        BS_AUTOCHECKBOX | WS_TABSTOP, 20, 150, 120, 25, BOX_FULL_SCREEN
+        BS_AUTOCHECKBOX | WS_TABSTOP, 20, 270, 120, 25, BOX_FULL_SCREEN
     );
     CheckDlgButton(
         launcher, BOX_FULL_SCREEN,
@@ -2848,7 +3039,7 @@ bool chooseSettings(HINSTANCE instance) {
     HWND list = addControl(
         launcher, "COMBOBOX", "",
         CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP,
-        150, 150, 200, 220, LIST_RESOLUTION
+        150, 270, 200, 220, LIST_RESOLUTION
     );
     const std::vector<settings::DisplayMode>& modes =
         settings::displayModes();
@@ -3340,7 +3531,7 @@ int WINAPI WinMain(
 
     if (loaderEvent) {
         loaderThread = CreateThread(
-            0, 0, loaderMain, 0, 0, 0
+            0, 0, loaderMain, 0, 0, &loaderThreadId
         );
     }
 
@@ -3417,6 +3608,7 @@ int WINAPI WinMain(
 
         updateMouseCapture();
         updateCamera(dt);
+        updateNetwork();
         updateDriveTiles();
         updateStreaming();
         render();
@@ -3433,6 +3625,7 @@ int WINAPI WinMain(
         waitForNextFrame(now, frequency);
     }
     timeEndPeriod(1);
+    net::disconnect();
     releaseMouse();
 
     if (fullScreen) {

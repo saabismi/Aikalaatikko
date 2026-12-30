@@ -28,13 +28,13 @@ This is the to-do list for Historyviewer. Branch names below are from the histor
 | # | Plan | Status |
 |---|---|---|
 | HP1 | Street lights, when street lights are implemented in roader | Waits for roader |
-| HP2 | Simple multiplayer with a C++ server | Not started |
-| HP3 | Chat | Not started |
+| HP2 | Simple multiplayer with a C++ server | Done 2026-12-31 (branch multiplayer) |
+| HP3 | Chat | Done 2026-12-31 (branch multiplayer) |
 | HP4 | World clock and lighting | Not started |
 | HP5 | Map and minimap | Not started |
-| HP6 | Settings menu with tabs | Not started |
-| HP7 | Handbrake, later headlights | Not started |
-| HP8 | Linux client that joins the same multiplayer | Not started |
+| HP6 | Settings menu with tabs | Waits for the choice of tabs |
+| HP7 | Handbrake, later headlights | Handbrake done 2026-12-31 (branch multiplayer) |
+| HP8 | Linux client that joins the same multiplayer | On hold until Samuli says |
 
 Order wanted: HP2, HP3, then separately and later HP1 and HP5.
 

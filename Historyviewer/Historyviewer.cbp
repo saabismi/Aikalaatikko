@@ -40,6 +40,7 @@
 			<Add library="kernel32" />
 			<Add library="opengl32" />
 			<Add library="winmm" />
+			<Add library="wsock32" />
 		</Linker>
 		<Unit filename="Historyviewer.rc">
 			<Option compilerVar="WINDRES" />
@@ -54,6 +55,11 @@
 		</Unit>
 		<Unit filename="models.cpp" />
 		<Unit filename="models.h" />
+		<Unit filename="multiplayer.cpp" />
+		<Unit filename="multiplayer.h" />
+		<Unit filename="net.cpp" />
+		<Unit filename="net.h" />
+		<Unit filename="protocol.h" />
 		<Unit filename="settings.cpp" />
 		<Unit filename="settings.h" />
 		<Unit filename="vegetation.cpp" />

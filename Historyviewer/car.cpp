@@ -26,6 +26,14 @@ enum {
     MAX_STEER,
     STEER_RATE,
     STEER_HALF_SPEED,
+    HANDBRAKE_BRAKING,
+    HANDBRAKE_TURN,
+    HANDBRAKE_SPIN,
+    HANDBRAKE_GRIP,
+    GRIP_RECOVERY,
+    THROTTLE_PULL,
+    SLIDE_BRAKING,
+    MAX_SLIDE,
     MOUSE_SENSITIVITY,
     CAMERA_DISTANCE,
     MIN_DISTANCE,
@@ -62,6 +70,23 @@ const Setting SETTINGS[SETTING_COUNT] = {
     {"Driving", "steer_half_speed_kmh", "40", 1, 10000,
         "The wheels turn slower the faster you drive: half as fast at this "
         "speed.\r\n; A larger number makes the steering quicker at speed"},
+    {"Handbrake", "braking", "3.0", 0, 100,
+        "Slowing down with Space held, metres per second squared"},
+    {"Handbrake", "turning", "1.6", 1, 10,
+        "How many times faster the nose turns with the handbrake"},
+    {"Handbrake", "max_spin_degrees", "130", 10, 1000,
+        "The fastest the nose turns with the handbrake, degrees per second"},
+    {"Handbrake", "grip", "0.8", 0, 100,
+        "How fast the car starts to go where it points, while Space is held."
+        "\r\n; Smaller slides longer and wider"},
+    {"Handbrake", "grip_after", "3.0", 0.1, 100,
+        "The same after letting go of Space"},
+    {"Handbrake", "throttle_pull", "1.5", 0, 100,
+        "Added grip while W is held: the front wheels pull the car straight"},
+    {"Handbrake", "slide_braking", "5.0", 0, 100,
+        "Slowing down when going fully sideways, metres per second squared"},
+    {"Handbrake", "max_slide_degrees", "80", 0, 170,
+        "The most the car can point away from where it goes"},
     {"Camera", "mouse_sensitivity", "0.003", 0.0001, 0.1,
         "Radians for each pixel that the mouse moves"},
     {"Camera", "camera_distance", "7.0", 1, 1000,
@@ -107,7 +132,8 @@ double track = 1.4;
 double heading = 0;
 double speed = 0;    // Metres per second, negative when reversing.
 double steering = 0; // Positive to the left.
-double wheelTurn[4] = { 0, 0, 0, 0 };
+double course = 0;   // Way of travel. Differs from heading only in a slide.
+double rolled = 0;   // Metres driven.
 double heights[4] = { 0, 0, 0, 0 }; // Ground under each wheel.
 bool grounded = false; // False until the ground under the car is loaded.
 
@@ -219,6 +245,10 @@ void drive(double seconds, const Controls& controls) {
         );
     }
 
+    if (controls.handbrake) {
+        speed = moveTowards(speed, 0, settings[HANDBRAKE_BRAKING] * seconds);
+    }
+
     const double limit = settings[MAX_STEER] * PI / 180;
     const double wanted =
         (controls.left ? limit : 0) - (controls.right ? limit : 0);
@@ -238,17 +268,39 @@ void drive(double seconds, const Controls& controls) {
 
     // The rear axle goes where the car points, and the front wheels turn
     // the car around it.
-    heading = wrapped(
-        heading - speed * std::tan(steering) / wheelbase * seconds
-    );
-    x += std::sin(heading) * speed * seconds;
-    z -= std::cos(heading) * speed * seconds;
-
-    for (int i = 0; i < 4; ++i) {
-        wheelTurn[i] = wrapped(
-            wheelTurn[i] - speed * seconds / parts[i + 1].radius
-        );
+    // With the handbrake the rear wheels lose their grip: the nose turns
+    // faster, and the car goes on where it was going. It is front-wheel
+    // drive, so throttle pulls it towards where it points.
+    double slide = wrapped(heading - course);
+    const bool sliding = controls.handbrake || std::fabs(slide) > 0.01;
+    double turn = -speed * std::tan(steering) / wheelbase;
+    if (controls.handbrake) {
+        const double most = settings[HANDBRAKE_SPIN] * PI / 180;
+        turn = limited(turn * settings[HANDBRAKE_TURN], -most, most);
     }
+    heading = wrapped(heading + turn * seconds);
+
+    if (sliding && std::fabs(speed) > 1) {
+        double grip = controls.handbrake
+            ? settings[HANDBRAKE_GRIP] : settings[GRIP_RECOVERY];
+        if (controls.forward && speed > 0)
+            grip += settings[THROTTLE_PULL];
+        slide = wrapped(heading - course);
+        slide *= std::exp(-grip * seconds);
+        const double most = settings[MAX_SLIDE] * PI / 180;
+        slide = limited(slide, -most, most);
+        course = wrapped(heading - slide);
+        // Tyres that go sideways slow the car.
+        speed = moveTowards(
+            speed, 0,
+            settings[SLIDE_BRAKING] * std::fabs(std::sin(slide)) * seconds
+        );
+    } else {
+        course = heading;
+    }
+    x += std::sin(course) * speed * seconds;
+    z -= std::cos(course) * speed * seconds;
+    rolled += speed * seconds;
 }
 
 // Read the ground under the wheels. Returns false if there was none.
@@ -501,12 +553,11 @@ void enter(double atX, double atY, double atZ, double yaw) {
         return;
 
     heading = wrapped(yaw);
+    course = heading;
     speed = 0;
     steering = 0;
     cameraYaw = 0;
     cameraPitch = -0.25;
-    for (int i = 0; i < 4; ++i)
-        wheelTurn[i] = 0;
 
     // The middle of the car goes to the given place.
     x = atX - std::sin(heading) * wheelbase / 2;
@@ -583,24 +634,28 @@ double speedKmh() {
 // Drawing
 // ---------------------------------------------------------------------------
 
-void render(double cameraX, double cameraY, double cameraZ, bool wireframe) {
-    if (!driving || !parts)
+void draw(
+    const Look& look,
+    double cameraX, double cameraY, double cameraZ,
+    bool wireframe
+) {
+    if (!parts)
         return;
 
-    // Tilt the car with the ground under its wheels.
-    const double ahead[3] = { std::sin(heading), 0, -std::cos(heading) };
+    const double ahead[3] = {
+        std::sin(look.heading), 0, -std::cos(look.heading)
+    };
     double back[3] = {
-        -ahead[0] * wheelbase,
-        (heights[2] + heights[3] - heights[0] - heights[1]) / 2,
-        -ahead[2] * wheelbase
+        -ahead[0] * std::cos(look.pitch),
+        -std::sin(look.pitch),
+        -ahead[2] * std::cos(look.pitch)
     };
     const double across[3] = {
-        -ahead[2] * track,
-        (heights[1] + heights[3] - heights[0] - heights[2]) / 2,
-        ahead[0] * track
+        -ahead[2] * std::cos(look.roll),
+        std::sin(look.roll),
+        ahead[0] * std::cos(look.roll)
     };
     double up[3], right[3];
-    unit(back);
     cross(back, across, up);
     unit(up);
     cross(up, back, right);
@@ -609,7 +664,7 @@ void render(double cameraX, double cameraY, double cameraZ, bool wireframe) {
         right[0], right[1], right[2], 0,
         up[0], up[1], up[2], 0,
         back[0], back[1], back[2], 0,
-        x - cameraX, y - cameraY, z - cameraZ, 1
+        look.x - cameraX, look.y - cameraY, look.z - cameraZ, 1
     };
 
     glPushAttrib(
@@ -644,8 +699,10 @@ void render(double cameraX, double cameraY, double cameraZ, bool wireframe) {
         glPushMatrix();
         glTranslatef(wheel.at[0], wheel.at[1], wheel.at[2]);
         if (i < 2)
-            glRotated(steering * 180 / PI, 0, 1, 0);
-        glRotated(wheelTurn[i] * 180 / PI, 1, 0, 0);
+            glRotated(look.steering * 180 / PI, 0, 1, 0);
+        glRotated(
+            wrapped(-look.rolled / wheel.radius) * 180 / PI, 1, 0, 0
+        );
         drawPart(wheel);
         glPopMatrix();
     }
@@ -653,6 +710,33 @@ void render(double cameraX, double cameraY, double cameraZ, bool wireframe) {
     glPopMatrix();
     glPopClientAttrib();
     glPopAttrib();
+}
+
+Look look() {
+    // Tilt the car with the ground under its wheels.
+    Look result;
+    result.x = x;
+    result.y = y;
+    result.z = z;
+    result.heading = heading;
+    result.pitch = std::atan2(
+        (heights[0] + heights[1] - heights[2] - heights[3]) / 2, wheelbase
+    );
+    result.roll = std::atan2(
+        (heights[1] + heights[3] - heights[0] - heights[2]) / 2, track
+    );
+    result.steering = steering;
+    result.rolled = rolled;
+    return result;
+}
+
+double velocity() {
+    return speed;
+}
+
+void render(double cameraX, double cameraY, double cameraZ, bool wireframe) {
+    if (driving)
+        draw(look(), cameraX, cameraY, cameraZ, wireframe);
 }
 
 } // namespace car
