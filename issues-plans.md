@@ -1,8 +1,8 @@
 # Historyviewer issues and plans
 
-Updated 2026-12-30 16:40 (Helsinki time)
+Updated 2026-12-30 23:30 (Helsinki time)
 
-This is the to-do list for Historyviewer. Older notes for the whole repo are in plans.md.
+This is the to-do list for Historyviewer. Branch names below are from the historical_city_model repository, where it was developed until 2026-12-30.
 
 - **Issues** get fixed when work is being done on Historyviewer anyway.
 - **Plans** are started only on a specific command. Threads are free to ask whether a plan should be done.
@@ -21,12 +21,22 @@ This is the to-do list for Historyviewer. Older notes for the whole repo are in 
 | H8 | Use the Tapiola 2000 logo, and title the window "Historyviewer - Tapiola 2000" | Fixed 2026-12-30 (branch pr-9-controls-and-settings) |
 | H9 | Car settings in an editable file | Fixed 2026-12-30 (branch pr-8-car-settings) |
 | H10 | Car steering must not get weaker at speed (also in Godot) | Fixed 2026-12-30 (branches pr-8-car-settings and pr-12-steering-and-icon); Godot: branch car-full-steering in tapio-ota-viewer |
+| H11 | Keep Windows 98 compatibility | Open: the build made with a new compiler very likely does not start on Windows 98 |
 
 ## Plans
 
 | # | Plan | Status |
 |---|---|---|
 | HP1 | Street lights, when street lights are implemented in roader | Waits for roader |
+| HP2 | Simple multiplayer with a C++ server | Not started |
+| HP3 | Chat | Not started |
+| HP4 | World clock and lighting | Not started |
+| HP5 | Map and minimap | Not started |
+| HP6 | Settings menu with tabs | Not started |
+| HP7 | Handbrake, later headlights | Not started |
+| HP8 | Linux client that joins the same multiplayer | Not started |
+
+Order wanted: HP2, HP3, then separately and later HP1 and HP5.
 
 ## Issue details
 
@@ -63,7 +73,32 @@ In both Godot and Historyviewer, the maximum steering angle must not get smaller
 
 Refined by Samuli the same day: the full angle must be reachable at speed too, but the wheels should turn towards it slower than at low speed.
 
+### H11: Windows 98
+Windows 98 compatibility is wanted, although it has not been tried on real hardware yet. The current build (MinGW with GCC 13) imports functions that the msvcrt.dll of Windows 98 very likely lacks, such as `_strtoui64`. Building with the older compiler of Code::Blocks 10.05 is the first thing to try. New code must use only what Windows 98 has.
+
 ## Plan details
 
 ### HP1: Street lights
 Historyviewer should get street lights when they are implemented in roader (plan P2 in the wallroofer repository's issues-plans.md).
+
+### HP2: Multiplayer
+Singleplayer stays. The start window gets a choice between singleplayer and multiplayer. A server on Linux (Debian 12), preferably C++, receives each player's own data and hands out the others'. To share: nickname, player position, time (Unix time?), car position, angle, speed, and perhaps the wheel angle. A player should be unique, maybe not only by name. If two try to join with the same name at the same moment, one is first and the other gets the error "name taken".
+
+### HP3: Chat
+Messages go through the server, which passes them to everyone. Nothing is stored. Shown: nickname, time and text. Perhaps a length limit. The Y key opens the chat. The background is see-through, and the chat disappears after a while without new messages.
+
+### HP4: World clock and lighting
+The server sends the world's time of day to everyone. It changes the lighting, and in the dark the street lights come on. A player can set the time; the first command wins, and perhaps the clock can't be changed again within 10 seconds.
+
+### HP5: Map and minimap
+Sources: orthophoto 2001, orthophoto 2026, a street guide map from the 1990s. The minimap shows the guide map, or a ready-made picture of the game world with roads and buildings. In multiplayer the map shows the other players and their nicknames.
+
+### HP6: Settings tabs
+The settings are getting confusing. Tabs, for example Graphics, Saving/loading and Car settings.
+
+### HP7: Handbrake
+A handbrake that allows handbrake turns. The car is front-wheel drive, so this is not real power drifting. Headlights later, when there are street lights.
+
+### HP8: Linux client
+A Linux version of the program that joins the same multiplayer as the Windows ones. The network messages must therefore be the same on every system.
+

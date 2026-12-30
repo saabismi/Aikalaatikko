@@ -1,6 +1,6 @@
 # Historyviewer user guide
 
-Historyviewer shows a historical city model that you can fly and drive around in. It is a small Windows program made for old computers: it needs OpenGL 1.1 and is built for 32-bit Windows XP and later. It has not been tried on a real XP computer yet.
+Historyviewer shows a historical city model that you can fly and drive around in. It is a small Windows program made for old computers: it needs OpenGL 1.1 and is built for 32-bit Windows XP and later. It has been run on a Windows XP laptop from 2005, where the Medium preset is usable.
 
 If you want to change the program itself, see the [developer guide](historyviewer-developer-guide.md).
 

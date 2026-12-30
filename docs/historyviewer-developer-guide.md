@@ -69,7 +69,7 @@ All are `.ini` files read with the Windows functions for them.
 
 ## City data
 
-`convert_wallroofer_tiles.py` makes the data folder. The older scripts described in the README make the same kinds of files in separate folders. All numbers are little-endian, and the text files list one tile or material after another.
+`convert_wallroofer_tiles.py` makes the data folder. The older scripts of the [historical_city_model](https://github.com/saabismi/historical_city_model) repository make the same kinds of files in separate folders. All numbers are little-endian, and the text files list one tile or material after another.
 
 | File | Contents |
 |---|---|
