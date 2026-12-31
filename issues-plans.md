@@ -35,6 +35,8 @@ This is the to-do list for Historyviewer. Branch names below are from the histor
 | HP6 | Settings menu with tabs | Done 2026-12-31 (branch multiplayer) |
 | HP7 | Handbrake, later headlights | Handbrake done 2026-12-31 (branch multiplayer) |
 | HP8 | Linux client that joins the same multiplayer | On hold until Samuli says |
+| HP9 | "Connection lost" message on screen | Not started |
+| HP10 | Multiplayer tab in the settings, to rejoin | Not started |
 
 Order wanted: HP2, HP3, then separately and later HP1 and HP5.
 
@@ -102,3 +104,8 @@ A handbrake that allows handbrake turns. The car is front-wheel drive, so this i
 ### HP8: Linux client
 A Linux version of the program that joins the same multiplayer as the Windows ones. The network messages must therefore be the same on every system.
 
+### HP9: Connection lost message
+If the connection to the server is lost (the client goes offline, the server stops, or anything else), the player keeps roaming undisturbed, since the world is local. A red text "connection lost" on a grey see-through background is shown in the top right corner. The chat line that says so today stays, because it is easier to notice; the red text comes in addition to it. A dropped cable or Wi-Fi can go unnoticed for a long time, so this probably needs a regular "still here" message from the server, and then a server update.
+
+### HP10: Multiplayer tab
+The settings get a tab "Multiplayer", where the player can rejoin without restarting the program. Today connecting waits up to 5 seconds and the program stands still meanwhile, which should be looked at when this is done.
