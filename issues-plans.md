@@ -1,6 +1,6 @@
 # Historyviewer issues and plans
 
-Updated 2026-12-31 13:30 (Helsinki time)
+Updated 2026-12-31 15:52 (Helsinki time)
 
 This is the to-do list for Historyviewer. Branch names below are from the historical_city_model repository, where it was developed until 2026-12-30.
 
@@ -22,6 +22,7 @@ This is the to-do list for Historyviewer. Branch names below are from the histor
 | H9 | Car settings in an editable file | Fixed 2026-12-30 (branch pr-8-car-settings) |
 | H10 | Car steering must not get weaker at speed (also in Godot) | Fixed 2026-12-30 (branches pr-8-car-settings and pr-12-steering-and-icon); Godot: branch car-full-steering in tapio-ota-viewer |
 | H11 | Keep Windows 98 compatibility | Open: the build made with a new compiler very likely does not start on Windows 98 |
+| H12 | Billboard tree textures lose the trunk over one vertical band; the thinnest trees are worst | Open |
 
 ## Plans
 
@@ -110,3 +111,7 @@ If the connection to the server is lost (the client goes offline, the server sto
 
 ### HP10: Multiplayer tab
 The settings get a tab "Multiplayer", where the player can rejoin without restarting the program. Today connecting waits up to 5 seconds and the program stands still meanwhile, which should be looked at when this is done.
+
+### H12: Billboard trunk missing over one band
+On some billboard tree textures the trunk disappears over one portion of its height, not at one distance. The gap is a band across the trunk, and the thinnest trees are affected most. Reported by Samuli 2026-12-31 15:49 and 15:50 UTC.
+Claude's guess, not checked: the trunk is drawn very thin in the texture, so one row of it gets alpha 0 (or is cut away by a threshold, or a rounding step in the generator skips it). To check: which generator makes the billboards (the converter in this repo, or landcoverer's texture tools, tools/make_textures.py, in the wallroofer repo), and how it draws and cuts trunks below a minimum width.
