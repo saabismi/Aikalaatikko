@@ -125,7 +125,7 @@ The data is made from the tiles of wallroofer, roader and landcoverer, the same 
 
 `python convert_wallroofer_tiles.py C:\path\to\tapio-ota-viewer`
 
-The result goes to `Historyviewer\tapiola2000`, where the program finds it. To only add the car to data that was converted earlier, add `--car-only` to the command.
+The result goes to `Historyviewer\tapiola2000`, where the program finds it. The tiles of the three programs must have been made with the same area file. If you converted tiles with other names before (`-8_8` instead of `3792_66738`), empty the folder first, because the old files are not removed. To only add the car to data that was converted earlier, add `--car-only` to the command.
 
 ### A different car
 

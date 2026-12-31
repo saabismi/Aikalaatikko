@@ -87,7 +87,7 @@ All are `.ini` files read with the Windows functions for them.
 
 | File | Contents |
 |---|---|
-| `terrain_index.txt` | `TERRAIN_INDEX_V2`, the origin, and the file and bounds of every tile |
+| `terrain_index.txt` | `TERRAIN_INDEX_V2`, the origin (easting, northing and height of the zero point in the program), and the file and bounds of every tile in map coordinates |
 | `terrain\*.trn` | `TRN2`: the exact mesh, then height grids at 2.5, 5, 10 and 25 m. `TRN1` has only grids |
 | `buildings\*.bld`, `roads\*.rod` | `BLD2` and `ROAD1`: triangles grouped by material |
 | `ground\*.lcm` | `LCM1`: the number of the ground texture in each cell, first row in the south |
@@ -98,13 +98,15 @@ All are `.ini` files read with the Windows functions for them.
 
 The height grids stay 0.15 m below roads and water, so that they don't come through them. Groups of category 100 are small parts, which are drawn only near the camera.
 
-Useful options of the converter: `--tiles=-8_8,-8_9` converts only some tiles, `--roader`, `--landcoverer` and `--wallroofer` give other tile folders, and `--texture-size` and `--plant-size` change the size of the pictures. The car's size, and how much its small shapes are simplified, are the `CAR_` values at the beginning of the script.
+**Tile names and the area file.** The files are named by the map coordinates of the tile's south-west corner in hundreds of metres: `3792_66738.trn` begins at E 379200, N 6673800. Tiles are usually 200 m wide, but the program reads the bounds from the index, so any size works. wallroofer, roader and landcoverer put a copy of their area file, `area.json`, beside the tiles. It has the map projection, the tile size, the origin and the list of tiles. The converter takes the origin as the origin of `terrain_index.txt`, so it stays the same when the area is extended, and tells which tiles of the area have no terrain yet. Older tiles, with names such as `-8_8`, can still be converted, but the three programs' tiles must be from the same grid.
+
+Useful options of the converter: `--tiles=3790_66738,3792_66738` converts only some tiles, `--roader`, `--landcoverer` and `--wallroofer` give other tile folders, and `--texture-size` and `--plant-size` change the size of the pictures. The car's size, and how much its small shapes are simplified, are the `CAR_` values at the beginning of the script.
 
 ## Testing a change
 
 Convert a few tiles to a folder of their own, drop it on the program and check at least the presets Very low and Ultra:
 
-`python convert_wallroofer_tiles.py C:\path\to\tapio-ota-viewer Historyviewer\tapiola2000_test --tiles=-8_8,-8_9,-7_8,-7_9`
+`python convert_wallroofer_tiles.py C:\path\to\tapio-ota-viewer Historyviewer\tapiola2000_test --tiles=3790_66736,3790_66738,3792_66736,3792_66738`
 
 The overlay (F1) shows the frame rate, the memory in use and the number of files that could not be read. "Load errors" should be 0.
 

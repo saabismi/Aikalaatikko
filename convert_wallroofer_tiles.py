@@ -16,7 +16,11 @@ It makes
 - billboards: pictures of every tree and plant model from four directions,
 - all textures as TGA files whose sizes are powers of two.
 
-Tile size, positions and names are read from the manifest.json files.
+Tile size, positions and names are read from the manifest.json files. Tiles are
+named by the map coordinates of their south-west corner in hundreds of metres:
+3792_66738 begins at E 379200, N 6673800. The area.json beside the tiles is a
+copy of the area file, which lists every tile of the area. Tiles from before
+that, such as -8_8, can still be converted.
 
 Needs numpy, scipy and pillow.
 """
@@ -534,6 +538,14 @@ class Source:
         entry = self.tiles.get(key, {}).get("files", {}).get(name)
         return None if entry is None else self.folder / entry
 
+    def origin(self):
+        """Easting and northing of the Godot scene's zero point."""
+        if "origin" in self.manifest:
+            return self.manifest["origin"]
+        base = self.manifest["map_origin"]    # Tiles from before the area file.
+        shift = self.manifest.get("world_origin", (0, 0))
+        return [base[0] + shift[0], base[1] + shift[1]]
+
 
 class Tile:
     def __init__(self, key, name, position, size):
@@ -758,18 +770,26 @@ class Converter:
 
         manifest = self.roader.manifest
         self.size = float(manifest["tile_size"])
-        self.map_origin = manifest["map_origin"]
-        self.world_origin = manifest.get("world_origin", (0, 0))
+        # The Godot scene's zero point on the map. It never moves, also when
+        # the area is extended.
+        self.origin = self.roader.origin()
         for source in (self.landcoverer, self.wallroofer):
             if source.folder is None:
                 continue
-            for key in ("tile_size", "world_origin", "grid_origin", "map_origin"):
-                if key in manifest and not np.allclose(
-                        source.manifest.get(key, manifest[key]), manifest[key],
-                        atol=0.001):
+            for name, ours, theirs in (
+                    ("tile size", self.size, source.manifest["tile_size"]),
+                    ("origin", self.origin, source.origin()),
+                    ("grid", manifest.get("grid_origin", 0),
+                     source.manifest.get("grid_origin", 0)),
+                    ("map projection", manifest.get("epsg", 0),
+                     source.manifest.get("epsg", 0))):
+                if np.shape(ours) != np.shape(theirs) or not np.allclose(
+                        ours, theirs, rtol=0, atol=0.001):
                     raise ConversionError(
-                        f"{source.folder} was made for another tile grid than "
-                        f"{self.roader.folder} ({key} differs)")
+                        f"{source.folder} was made for other tiles than "
+                        f"{self.roader.folder} (another {name}). Run all three "
+                        "programs with the same area file.")
+        self.report_missing()
 
         self.output = options.output
         self.tiles = []
@@ -784,13 +804,25 @@ class Converter:
             raise ConversionError("None of the chosen tiles is in roader's manifest")
         self.place_swaps()
 
+    def report_missing(self):
+        """Tell which tiles of the area file have not been made yet."""
+        path = self.roader.folder / "area.json"
+        if not path.is_file():
+            return
+        area = json.loads(path.read_text(encoding="utf-8"))["tiles"]
+        missing = [name for name in area if name not in self.roader.tiles]
+        if missing:
+            print(f"{len(missing)} of the {len(area)} tiles of the area have no "
+                  f"terrain yet: {', '.join(missing[:6])}"
+                  + (" and others" if len(missing) > 6 else ""))
+
     # Coordinates -----------------------------------------------------------
 
     def easting(self, x):
-        return self.map_origin[0] + self.world_origin[0] + x
+        return self.origin[0] + x
 
     def northing(self, z):
-        return self.map_origin[1] + self.world_origin[1] - z
+        return self.origin[1] - z
 
     def place_swaps(self):
         """Give the stand-ins of scanned models to the tiles they are in."""
@@ -878,15 +910,13 @@ class Converter:
         plants.write()
         self.write_ground_materials()
 
-        centre = (np.mean([self.easting(t.x) for t in self.tiles]),
-                  np.mean([self.northing(t.z) for t in self.tiles]))
         lines = indexes.pop("terrain")
         for name, entries in indexes.items():
             write_text(self.output / f"{name}_index.txt",
                        f"{name.upper()}_INDEX_V1\n{len(entries)}\n" + "".join(entries))
         # Written last: the viewer starts only when this file is there.
         write_text(self.output / "terrain_index.txt",
-                   f"TERRAIN_INDEX_V2\n{centre[0]:.3f} {centre[1]:.3f} 0 "
+                   f"TERRAIN_INDEX_V2\n{self.origin[0]:.3f} {self.origin[1]:.3f} 0 "
                    f"{len(lines)}\n" + "".join(lines))
 
         bytes_used = sum(p.stat().st_size for p in self.output.rglob("*") if p.is_file())
@@ -1172,8 +1202,8 @@ def main():
             f"--{name}", type=Path, metavar="FOLDER",
             help=f"tiles of {name}, if not in tiles_{name}")
     parser.add_argument(
-        "--tiles", type=lambda text: set(text.split(",")), metavar="KEYS",
-        help="only these tiles, for example --tiles=-8_8,-8_9")
+        "--tiles", type=lambda text: set(text.split(",")), metavar="NAMES",
+        help="only these tiles, for example --tiles=3790_66738,3792_66738")
     parser.add_argument(
         "--texture-size", type=int, default=512, choices=(128, 256, 512, 1024),
         help="largest width and height of textures (default 512)")
