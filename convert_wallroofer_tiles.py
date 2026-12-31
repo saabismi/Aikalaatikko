@@ -13,6 +13,8 @@ It makes
 - buildings, roads, water and other built things. Small parts, such as
   drainpipes and window frames, are kept apart so that the viewer can leave
   them out far away,
+- the user's own models that wallroofer has placed (models.json), as part of the
+  buildings of the tile they stand in,
 - billboards: pictures of every tree and plant model from four directions,
 - all textures as TGA files whose sizes are powers of two.
 
@@ -26,6 +28,7 @@ Needs numpy, scipy and pillow.
 """
 
 import argparse
+import io
 import json
 import math
 import struct
@@ -104,8 +107,20 @@ class Part:
         self.material = material
 
 
+class StoredPicture:
+    """Picture that is inside a .glb file."""
+
+    def __init__(self, path, index, data):
+        self.name = f"{path}#{index}"
+        self.data = data
+
+    def __str__(self):
+        return self.name
+
+
 class Material:
-    """Picture file or None, colour multiplier, and use of the alpha channel."""
+    """Picture (a path, a StoredPicture or None), colour multiplier, and use of
+    the alpha channel."""
 
     def __init__(self, name, image, colour, cutout, glow=None):
         self.name = name
@@ -162,6 +177,32 @@ def read_gltf(path, use_nodes=True):
             return rows / float(np.iinfo(kind).max)
         return rows
 
+    def picture(index):
+        info = document["images"][index]
+        if "uri" in info:
+            return (path.parent / unquote(info["uri"])).resolve()
+        view = document["bufferViews"][info["bufferView"]]
+        start = view.get("byteOffset", 0)
+        return StoredPicture(path.resolve(), index, buffers[view["buffer"]][
+            start:start + view["byteLength"]])
+
+    def texture_coordinates(index, attributes, count):
+        """Texture coordinates of the material's picture, with its
+        KHR_texture_transform."""
+        info = {} if index is None else document["materials"][index]
+        texture = info.get("pbrMetallicRoughness", {}).get("baseColorTexture", {})
+        change = texture.get("extensions", {}).get("KHR_texture_transform", {})
+        name = f"TEXCOORD_{change.get('texCoord', texture.get('texCoord', 0))}"
+        if name not in attributes:
+            return np.zeros((count, 2))
+        uvs = accessor(attributes[name]).astype("f8")
+        if change:
+            angle = change.get("rotation", 0)
+            c, s = math.cos(angle), math.sin(angle)
+            uvs = (uvs * change.get("scale", (1, 1))) @ np.array(
+                [[c, -s], [s, c]]) + change.get("offset", (0, 0))
+        return uvs
+
     def material(index):
         if index is None:
             return Material("plain", None, (0.6, 0.6, 0.6), False)
@@ -173,12 +214,7 @@ def read_gltf(path, use_nodes=True):
         image = None
         texture = surface.get("baseColorTexture")
         if texture is not None:
-            source = document["textures"][texture["index"]]["source"]
-            uri = document["images"][source].get("uri")
-            if uri is None:
-                raise ConversionError(
-                    f"{path}: pictures inside the file are not supported")
-            image = (path.parent / unquote(uri)).resolve()
+            image = picture(document["textures"][texture["index"]]["source"])
         return Material(
             info.get("name", "material"), image, colour,
             info.get("alphaMode", "OPAQUE") != "OPAQUE",
@@ -240,10 +276,8 @@ def read_gltf(path, use_nodes=True):
             normals = np.where(
                 lengths > 1e-9, normals / np.maximum(lengths, 1e-9), (0.0, 1.0, 0.0))
 
-            if "TEXCOORD_0" in attributes:
-                uvs = accessor(attributes["TEXCOORD_0"]).astype("f8")[corners]
-            else:
-                uvs = np.zeros((len(corners), 2))
+            uvs = texture_coordinates(
+                primitive.get("material"), attributes, len(positions))[corners]
 
             good = (np.isfinite(points).all(1) & np.isfinite(uvs).all(1)
                     ).reshape(-1, 3).all(1).repeat(3)
@@ -269,12 +303,17 @@ def power_of_two(size, limit):
     return min(limit, 2 ** max(3, round(math.log2(max(1, size)))))
 
 
+def open_picture(source):
+    return Image.open(
+        io.BytesIO(source.data) if isinstance(source, StoredPicture) else source)
+
+
 def texture_pixels(material, limit):
     """Picture of a material as RGBA, with sizes that are powers of two."""
     if material.image is None:
         pixels = np.full((8, 8, 4), 255.0)
     else:
-        image = Image.open(material.image).convert("RGBA")
+        image = open_picture(material.image).convert("RGBA")
         size = (power_of_two(image.width, limit), power_of_two(image.height, limit))
         if image.size != size:
             image = image.resize(size, Image.Resampling.LANCZOS)
@@ -556,6 +595,7 @@ class Tile:
         self.half = size / 2
         self.extra_models = []   # Buildings that stand in for scanned models.
         self.extra_plants = []
+        self.own_parts = []      # Own models, with positions in the scene.
 
 
 def split_details(part):
@@ -802,6 +842,8 @@ class Converter:
             self.tiles.append(Tile(key, name, entry["pos"], self.size))
         if not self.tiles:
             raise ConversionError("None of the chosen tiles is in roader's manifest")
+        self.own_models = self.read_own_models()
+        self.place_own_models()
         self.place_swaps()
 
     def report_missing(self):
@@ -824,21 +866,101 @@ class Converter:
     def northing(self, z):
         return self.origin[1] - z
 
+    def tile_at(self, x, z):
+        """The tile that a point of the scene is in, or None."""
+        for tile in self.tiles:
+            if abs(tile.x - x) <= tile.half and abs(tile.z - z) <= tile.half:
+                return tile
+        return None
+
+    def read_own_models(self):
+        """Parts of the own models in wallroofer's models.json, in their places
+        in the scene. Models that can't be read are left out.
+
+        The places are the fitted ones of model_placer.gd in the Godot viewer.
+        """
+        folder = self.wallroofer.folder
+        path = None if folder is None else folder / "models.json"
+        if path is None or not path.is_file():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            crs = data["crs"]
+            ours = self.wallroofer.manifest.get(
+                "map_origin", self.wallroofer.origin())
+            if not np.allclose(ours, (crs["origin_e"], crs["origin_n"]),
+                               rtol=0, atol=0.001):
+                raise ConversionError(
+                    f"{path} has another origin than the manifest.json beside it. "
+                    "Copy both from the same run of wallroofer.")
+            places = {}
+            for name, entry in data.get("models", {}).items():
+                true, fit = entry["true"], entry.get("fit", {})
+                east, north, height = np.add(
+                    true["origin"], entry.get("nudge", (0, 0, 0)))
+                height += fit.get("dh_seam", 0) + fit.get("lift", 0)
+                places[name] = (
+                    folder / "models" / entry["file"], true.get("scale", 1),
+                    math.radians(true["yaw_deg"]),
+                    (east - self.origin[0], height - crs.get("z_offset", 0),
+                     self.origin[1] - north))
+        except (ValueError, KeyError, IndexError, TypeError) as error:
+            raise ConversionError(f"Cannot read {path}: {error!r}") from error
+
+        models = {}
+        for name, (file, scale, yaw, place) in places.items():
+            try:
+                parts = self.read(file)
+                if not parts:
+                    raise ConversionError(f"{file} has no triangles")
+                for image in {str(p.material.image): p.material.image
+                              for p in parts if p.material.image}.values():
+                    open_picture(image).close()
+            except (ConversionError, OSError, struct.error) as error:
+                print(f"Warning: own model {name} is left out, and the generated "
+                      f"buildings stay in its place. {error}")
+                continue
+            c, s = math.cos(yaw), math.sin(yaw)
+            turn = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+            for part in parts:
+                part.positions = part.positions * scale @ turn.T + place
+                part.normals = part.normals @ turn.T
+            models[name] = parts
+        return models
+
+    def place_own_models(self):
+        """Give each own model, whole, to the tile that its middle is in."""
+        for name, parts in self.own_models.items():
+            low = np.min([p.positions.min(0) for p in parts], axis=0)
+            high = np.max([p.positions.max(0) for p in parts], axis=0)
+            x, _, z = (low + high) / 2
+            tile = self.tile_at(x, z)
+            if tile is None:
+                print(f"Warning: own model {name} is not in any of the converted "
+                      f"tiles. Its middle is at E {self.easting(x):.0f}, "
+                      f"N {self.northing(z):.0f}")
+                continue
+            tile.own_parts += parts
+            count = sum(len(p.positions) for p in parts) // 3
+            print(f"Own model {name}: tile {tile.name}, {count} triangles")
+
     def place_swaps(self):
-        """Give the stand-ins of scanned models to the tiles they are in."""
+        """Give the stand-ins of scanned models to the tiles they are in. Own
+        models are in the tiles themselves and need none."""
         for source in (self.landcoverer, self.wallroofer):
-            for groups in source.manifest.get("swaps", {}).values():
+            for model, groups in source.manifest.get("swaps", {}).items():
+                if source is self.wallroofer and model in self.own_models:
+                    continue
                 for name, group in groups.items():
                     x, z = group["pos"][0], group["pos"][2]
-                    for tile in self.tiles:
-                        if (abs(tile.x - x) <= tile.half
-                                and abs(tile.z - z) <= tile.half):
-                            entry = (source.folder / group["file"], x, z)
-                            if name in PLANT_CLASSES:
-                                tile.extra_plants.append(entry)
-                            else:
-                                tile.extra_models.append(entry)
-                            break
+                    tile = self.tile_at(x, z)
+                    if tile is None:
+                        continue
+                    entry = (source.folder / group["file"], x, z)
+                    if name in PLANT_CLASSES:
+                        tile.extra_plants.append(entry)
+                    else:
+                        tile.extra_models.append(entry)
 
     # Whole conversion ------------------------------------------------------
 
@@ -883,6 +1005,9 @@ class Converter:
                 for part in self.read(path):
                     part.positions += (x - tile.x, 0, z - tile.z)
                     parts.append((part, False))
+            for part in tile.own_parts:
+                part.positions -= (tile.x, 0, tile.z)
+                parts.append((part, False))
             relative = f"buildings/{tile.name}.bld"
             count = write_models(self.output / relative, b"BLD2", tile, origin,
                                  parts, buildings, False)

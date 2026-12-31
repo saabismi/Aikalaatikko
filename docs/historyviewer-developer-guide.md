@@ -102,6 +102,8 @@ The height grids stay 0.15 m below roads and water, so that they don't come thro
 
 Useful options of the converter: `--tiles=3790_66738,3792_66738` converts only some tiles, `--roader`, `--landcoverer` and `--wallroofer` give other tile folders, and `--texture-size` and `--plant-size` change the size of the pictures. The car's size, and how much its small shapes are simplified, are the `CAR_` values at the beginning of the script.
 
+wallroofer's own models (`models.json`) are placed as in `model_placer.gd` of the Godot viewer and written, whole, into the `.bld` of the tile that holds their middle. The generated buildings that wallroofer keeps for them (`swaps` in its manifest) are then left out.
+
 ## Testing a change
 
 Convert a few tiles to a folder of their own, drop it on the program and check at least the presets Very low and Ultra:
