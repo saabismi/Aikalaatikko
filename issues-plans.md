@@ -1,6 +1,6 @@
 # Historyviewer issues and plans
 
-Updated 2026-12-30 23:30 (Helsinki time)
+Updated 2026-12-31 13:30 (Helsinki time)
 
 This is the to-do list for Historyviewer. Branch names below are from the historical_city_model repository, where it was developed until 2026-12-30.
 
@@ -37,6 +37,7 @@ This is the to-do list for Historyviewer. Branch names below are from the histor
 | HP8 | Linux client that joins the same multiplayer | On hold until Samuli says |
 | HP9 | "Connection lost" message on screen | Not started |
 | HP10 | Multiplayer tab in the settings, to rejoin | Not started |
+| HP11 | New tile names and the area file of wallroofer, roader and landcoverer | Done 2026-12-31 (branch tile-names) |
 
 Order wanted: HP2, HP3, then separately and later HP1 and HP5.
 

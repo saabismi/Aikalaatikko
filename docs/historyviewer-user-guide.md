@@ -125,7 +125,9 @@ The data is made from the tiles of wallroofer, roader and landcoverer, the same 
 
 `python convert_wallroofer_tiles.py C:\path\to\tapio-ota-viewer`
 
-The result goes to `Historyviewer\tapiola2000`, where the program finds it. To only add the car to data that was converted earlier, add `--car-only` to the command.
+The result goes to `Historyviewer\tapiola2000`, where the program finds it. The tiles of the three programs must have been made with the same area file. If you converted tiles with other names before (`-8_8` instead of `3792_66738`), empty the folder first, because the old files are not removed. To only add the car to data that was converted earlier, add `--car-only` to the command.
+
+**Your own models.** Models that you have added to wallroofer are in its tiles folder: `models.json` and the folder `models`. Copy both to `tiles_wallroofer` with the tiles. The converter puts each model into the buildings of the tile where its middle is, in place of the generated buildings under it, so it is shown at every distance where buildings are shown. Its small parts are left out far away, as in other buildings. If you change a model or its place, convert again.
 
 ### A different car
 
